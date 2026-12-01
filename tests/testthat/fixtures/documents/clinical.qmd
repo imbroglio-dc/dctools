@@ -1,0 +1,91 @@
+---
+title: "Clinical workbook (synthetic fixture)"
+---
+
+```{r setup}
+library(dplyr)
+```
+
+## Creatinine units
+
+Creatinine arrives in umol/L; the analysis uses mg/dL.
+
+```{r}
+#| label: creatinine_units
+#| kind: decision
+#| status: decided
+#| decided-by: A. Analyst
+#| decided-on: 2026-11-17
+#| authority: analyst
+#| rule: creatinine_units
+creatinine_units_args <- list(divisor = 88.4)
+```
+
+## One row per patient
+
+```{r}
+#| label: one_row_per_patient
+#| status: decided
+#| decided-by: A. Analyst
+#| decided-on: 2026-11-18
+#| authority: analyst
+#| rule: one_row_per_patient
+one_row_per_patient_args <- list()
+```
+
+## Plausible eGFR
+
+```{r}
+#| label: egfr_plausible
+#| kind: check
+#| status: decided
+#| decided-by: A. Analyst
+#| decided-on: 2026-11-18
+#| authority: analyst
+#| rule: check_egfr
+egfr_plausible_args <- list(lower = 0, upper = 200, allow_missing = TRUE)
+```
+
+## Pinned counts
+
+```{r}
+#| label: clinical_expected_counts
+#| kind: counts
+#| status: decided
+#| decided-by: A. Analyst
+#| decided-on: 2026-11-18
+#| authority: analyst
+#| as-of: 2026-11-18 render
+clinical_expected_counts <- list(n_patients = 1200L, n_rows = 4512L)
+```
+
+## Dialysis
+
+```{r}
+#| label: exclude_dialysis
+#| status: proposed
+#| authority: PI
+#| rule: exclude_dialysis
+exclude_dialysis_args <- list(window_days = -30)
+```
+
+How a chunk is written, shown verbatim (not a chunk):
+
+````
+```{r}
+#| label: verbatim_example
+#| status: decided
+x_args <- list(a = 1)
+```
+````
+
+```{r}
+#| label: clinical_questions
+#| kind: open
+clinical_questions <- list(
+  list(question = "Is the lab feed's unit field reliable?", owner = "data manager",
+       disposition = "unresolved"),
+  list(question = "Keep transfers?", owner = "PI", disposition = "resolved",
+       relevant_to_release = FALSE)
+)
+```

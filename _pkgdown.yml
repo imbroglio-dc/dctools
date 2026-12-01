@@ -58,6 +58,13 @@ reference:
       - write_run_ledger
       - audit_run
       - stamp_record
+  - title: Decision documents
+    contents:
+      - decision_args
+      - decision_links
+      - decision_summary
+      - read_open_items
+      - apply_rule
   - title: Clinical formulas
     contents:
       - ckd_epi_2021

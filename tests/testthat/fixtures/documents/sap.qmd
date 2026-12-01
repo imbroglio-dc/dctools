@@ -1,0 +1,40 @@
+---
+title: "Statistical analysis plan (synthetic fixture)"
+---
+
+## Primary model
+
+```{r}
+#| label: SAP-007
+#| status: decided
+#| decided-by: B. Owner
+#| decided-on: 2026-11-20
+#| authority: PI
+#| rule: fit_primary
+sap_007_args <- list(
+  model = list(formula = "y ~ a + x1", family = "binomial"),
+  learners = c("SL.glm", "SL.mean"),
+  trim = NULL,
+  bound = NA
+)
+```
+
+## Secondary model
+
+```{r}
+#| label: SAP-012
+#| status: open
+#| rule: fit_secondary
+sap_012_args <- list()
+```
+
+## Open items
+
+```{r}
+#| label: open-items
+#| kind: open
+open_items <- list(
+  list(question = "Pending data agreement amendment", owner = "PI",
+       disposition = "accepted_limitation")
+)
+```
