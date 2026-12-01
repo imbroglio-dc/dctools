@@ -1,5 +1,23 @@
 # dctools (development version)
 
+* **Lock schema 2, part 1** (decided-settings design, section 3.5; audit
+  AUD-001, AUD-002, AUD-003). `computation_lock()` and friends gain
+  `documents` (default: `decision_documents` in
+  `contracts/requirements.yml`), and `links = NULL` now means the links
+  derived from the documents and the targets' commands. `list()` literals
+  are recorded. A `decision_args()` target's settings are read from its
+  chunk (status `document`, with the chunk's status, decider, date,
+  authority and rule). A bare symbol is `reference` (with `resolved_by`
+  for an args target), `function` (a project function), or `unresolved`
+  with reason `global` (with the assigned value) or `unknown symbol`. A
+  project function's formals that a call leaves to their defaults are
+  `unresolved: default not supplied`, and `apply_rule()` is read through
+  to the rule's formals. Coverage entries: `no_target` (role `coverage`)
+  for a decided decision or check chunk with no args target, a rule that
+  is no project function, or an args target nothing applies; `unlinked`
+  for a target description citing a decision no link covers. Existing
+  locks are schema 1; the first regeneration is a reviewed lock change.
+
 * Decided settings, part 1 (decided-settings design, sections 3.1-3.4 and
   3.7): decisions are read from *decision chunks* in the source of the
   decision documents (workbooks, `docs/sap/sap.qmd`), never from a render.
