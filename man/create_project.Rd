@@ -33,7 +33,11 @@ Creates a project of one of two archetypes:
 \code{\link[=make_file_dirs]{make_file_dirs()}} and writes the project mechanics directly (a PHI-aware
 \code{.gitignore}, an initialised \code{renv} project (lockfile, which records the R
 version, and a guarded activation \code{.Rprofile}), \verb{<name>.Rproj}, a README
-stub, the \verb{memos/} state stack, and an optional \code{targets} pipeline stub).
+stub, the \verb{memos/} state stack, \code{contracts/requirements.yml} declaring
+\code{docs/sap/sap.qmd} as a decision document (the SAP itself is the
+\code{project-setup} skill's template; only \verb{docs/sap/} is created), and an
+optional \code{targets} pipeline stub that attaches no packages and names the
+disclosure-safe runner).
 If \code{renv} isn't installed, initialisation is skipped with a warning rather
 than failing the scaffold.
 No per-project feedback log is written: feedback about a reusable

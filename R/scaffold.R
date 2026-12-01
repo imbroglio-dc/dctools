@@ -39,7 +39,11 @@ make_file_dirs <- function(path = ".", code = TRUE, data = TRUE, output = TRUE,
 #'   [make_file_dirs()] and writes the project mechanics directly (a PHI-aware
 #'   `.gitignore`, an initialised `renv` project (lockfile, which records the R
 #'   version, and a guarded activation `.Rprofile`), `<name>.Rproj`, a README
-#'   stub, the `memos/` state stack, and an optional `targets` pipeline stub).
+#'   stub, the `memos/` state stack, `contracts/requirements.yml` declaring
+#'   `docs/sap/sap.qmd` as a decision document (the SAP itself is the
+#'   `project-setup` skill's template; only `docs/sap/` is created), and an
+#'   optional `targets` pipeline stub that attaches no packages and names the
+#'   disclosure-safe runner).
 #'   If `renv` isn't installed, initialisation is skipped with a warning rather
 #'   than failing the scaffold.
 #'   No per-project feedback log is written: feedback about a reusable
@@ -92,6 +96,7 @@ create_project <- function(name, path = ".", type = c("analysis", "package"),
   .write_rproj(dest, name)
   .write_analysis_readme(dest, name)
   .write_state_stack(dest)
+  .write_requirements_stub(dest)
   if (isTRUE(targets)) .write_targets_stub(dest)
   if (isTRUE(git)) .git_init(dest)
 }
@@ -327,10 +332,14 @@ create_project <- function(name, path = ".", type = c("analysis", "package"),
 
 .write_targets_stub <- function(dest) {
   writeLines(c(
-    "# _targets.R - pipeline definition. Run with targets::tar_make().",
+    "# _targets.R - pipeline definition.",
+    "# Run with: Rscript code/pipeline/run_pipeline_safe.R (the disclosure-safe",
+    "# runner, dctools::run_targets_safe()), not targets::tar_make() directly.",
     "library(targets)",
     "tar_source(\"code/functions\")",
-    "tar_option_set(format = \"qs2\")",
+    "# Nothing is attached, so nothing masks: call every non-base function",
+    "# as pkg::fn().",
+    "tar_option_set(packages = character(), format = \"qs2\")",
     "",
     "list(",
     "  # tar_target(raw,   load_raw()),",
@@ -338,6 +347,26 @@ create_project <- function(name, path = ".", type = c("analysis", "package"),
     "  # tar_target(fit,   analyze(clean))",
     ")"
   ), fs::path(dest, "_targets.R"))
+}
+
+# contracts/requirements.yml with the decision documents declared. The SAP
+# itself (docs/sap/sap.qmd) is the project-setup skill's template, not
+# written here; its directory is.
+.write_requirements_stub <- function(dest) {
+  fs::dir_create(fs::path(dest, "contracts"))
+  fs::dir_create(fs::path(dest, "docs", "sap"))
+  keep <- fs::path(dest, "docs", "sap", ".gitkeep")
+  if (!fs::file_exists(keep)) fs::file_create(keep)
+  writeLines(c(
+    "# Project requirements: frozen from the plan-v* tag. The release",
+    "# requirements (release_approver, audit_plan, checks) are added when the",
+    "# project is set up for release.",
+    "requirements_schema_version: 1",
+    "# The documents whose decision chunks the pipeline, the computation lock",
+    "# and the release checklist read.",
+    "decision_documents:",
+    "  - docs/sap/sap.qmd"
+  ), fs::path(dest, "contracts", "requirements.yml"))
 }
 
 .write_air_toml <- function(dest) {
