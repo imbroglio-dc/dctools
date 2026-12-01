@@ -12,6 +12,20 @@
   after the release candidate run. The stamp's JSON comment gains
   `run_kind`; the ledger still records only the four stamp fields and C7 is
   unchanged.
+* Decided settings, part 1 (decided-settings design, sections 3.1-3.4 and
+  3.7): decisions are read from *decision chunks* in the source of the
+  decision documents (workbooks, `docs/sap/sap.qmd`), never from a render.
+  `decision_args()` returns a decided chunk's literal settings and refuses
+  a chunk that is not `decided`, lacks `decided-by`, `decided-on` or
+  `authority`, or whose body is not one assignment of a literal list
+  (classed `dctools_decision_*` errors that name no value).
+  `decision_links()` derives the decision-to-target links from the
+  targets' commands (`"args"` and `"applies"` roles).
+  `decision_summary()` generates the decision summary table and
+  `read_open_items()` reads the unresolved-item inventory from
+  non-decided chunks and `kind: open` chunks. `apply_rule()` calls a rule
+  with every setting supplied, so no default governs, and drops the call
+  from errors so they carry no data.
 
 * **Breaking:** the render check is retired (`memos/decisions.md`
   2026-11-25). `check_rendered_values()`, the `render_checked` receipt and
