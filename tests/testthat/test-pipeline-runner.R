@@ -395,3 +395,26 @@ test_that("the runner's output lies between its markers; startup noise and stray
     "formatter EARLY-6"
   )
 })
+
+test_that("a run without a ledger is a development run, and the run kind is restored", {
+  skip_end_to_end()
+  proj <- withr::local_tempdir()
+  writeLines(
+    c(
+      "library(targets)",
+      "list(tar_target(kind, writeLines(Sys.getenv('DCTOOLS_RUN_KIND'), 'kind.txt')))"
+    ),
+    file.path(proj, "_targets.R")
+  )
+  withr::local_dir(proj)
+  withr::local_envvar(DCTOOLS_RUN_KIND = NA, DCTOOLS_RUN_ID = NA)
+  utils::capture.output(status <- run_targets_safe(run_id = "20260101-000000"))
+  expect_identical(status, 0L)
+  expect_identical(readLines("kind.txt"), "development")
+  expect_identical(Sys.getenv("DCTOOLS_RUN_KIND", unset = NA), NA_character_)
+  expect_identical(Sys.getenv("DCTOOLS_RUN_ID", unset = NA), NA_character_)
+
+  withr::local_envvar(DCTOOLS_RUN_KIND = "before")
+  utils::capture.output(run_targets_safe(run_id = "20260101-000001"))
+  expect_identical(Sys.getenv("DCTOOLS_RUN_KIND"), "before")
+})

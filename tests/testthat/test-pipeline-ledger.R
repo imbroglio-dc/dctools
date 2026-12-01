@@ -113,3 +113,43 @@ test_that(".ledger_dir_in_repo gives the repo-relative dir for every spelling", 
   setwd("sub")
   expect_identical(.ledger_dir_in_repo("../docs/runs", ".."), "docs/runs")
 })
+
+test_that("a ledgered run is a release candidate: its record says so, C7 passes, the run kind is restored", {
+  skip_ledger_fixture()
+  proj <- make_ledger_runner_project()
+  withr::local_dir(proj)
+  withr::local_envvar(DCTOOLS_RUN_KIND = "before")
+  out <- utils::capture.output(
+    status <- run_targets_safe(
+      run_id = "20260301-000000",
+      ledger = list(
+        reportable = "evidence",
+        links = data.frame(
+          decision_id = "D1",
+          decision_status = "decided",
+          target = "values",
+          role = "args"
+        ),
+        documents = "decisions.yml",
+        records = "output/record.html"
+      )
+    )
+  )
+  info <- paste(out, collapse = "\n")
+  # Under load_all dctools has no RemoteSha, so C9 fails and the run exits 3.
+  expect_true(status %in% c(0L, 3L), info = info)
+  expect_true("C7 Records: PASS" %in% out, info = info)
+  record <- readLines("output/record.html")
+  expect_identical(
+    record[1],
+    paste0(
+      "**Release candidate.** A released result only if a results-v* ",
+      "release lists run 20260301-000000."
+    )
+  )
+  expect_identical(
+    .parse_stamps("output/record.html")[[1]]$run_kind,
+    "release_candidate"
+  )
+  expect_identical(Sys.getenv("DCTOOLS_RUN_KIND"), "before")
+})

@@ -66,6 +66,18 @@
   for a target description citing a decision no link covers. Existing
   locks are schema 1; the first regeneration is a reviewed lock change.
 
+* Every stamped record now says whether it can be a released result (system
+  audit 2026-11-23, AUD-014). `run_targets_safe()` sets `DCTOOLS_RUN_KIND`
+  (`"release_candidate"` with a ledger, `"development"` without) and
+  restores it afterwards, and `stamp_record()` gains `run_kind` (defaulting
+  to that variable) and prints a banner before its run line: "Provisional:
+  not a released result" for a development run or a render outside the
+  runner, and "Release candidate. A released result only if a results-v*
+  release lists run <id>" for a ledgered run. The banner is chosen by run
+  kind because a render cannot know the release id, which is allocated
+  after the release candidate run. The stamp's JSON comment gains
+  `run_kind`; the ledger still records only the four stamp fields and C7 is
+  unchanged.
 * Decided settings, part 1 (decided-settings design, sections 3.1-3.4 and
   3.7): decisions are read from *decision chunks* in the source of the
   decision documents (workbooks, `docs/sap/sap.qmd`), never from a render.

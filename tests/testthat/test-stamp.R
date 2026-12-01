@@ -77,7 +77,7 @@ test_that("stamp_record prints a readable line and a stamp that parses back", {
     )
   )
   expect_match(
-    out[1],
+    out[3],
     "^Run 20260101-000000 \\| commit [0-9a-f]{40} \\| dctools "
   )
   html <- withr::local_tempfile(fileext = ".html")
@@ -91,6 +91,85 @@ test_that("stamp_record prints a readable line and a stamp that parses back", {
     .sha256_file(file.path(store, "objects", "evidence"))
   )
   expect_identical(stamp$objects$evidence, parsed[[1]]$objects$evidence)
+})
+
+# The record's stamped banner for a run kind, and the stamp parsed back.
+stamp_banner_of <- function(run_kind, env = parent.frame()) {
+  repo <- local_git_repo(env = env)
+  store <- file.path(repo, "_targets")
+  dir.create(file.path(store, "objects"), recursive = TRUE)
+  saveRDS(1:3, file.path(store, "objects", "evidence"))
+  out <- capture.output(
+    stamp <- stamp_record(
+      "evidence",
+      store = store,
+      run_id = "20260101-000000",
+      run_kind = run_kind,
+      repo = repo
+    )
+  )
+  html <- withr::local_tempfile(fileext = ".html", .local_envir = env)
+  writeLines(out, html)
+  list(out = out, stamp = stamp, parsed = .parse_stamps(html))
+}
+
+test_that("a development run's record is stamped provisional", {
+  skip_if_not_installed("jsonlite")
+  skip_if_not_installed("digest")
+  s <- stamp_banner_of("development")
+  expect_identical(
+    s$out[1],
+    "**Provisional: not a released result.** Development run 20260101-000000."
+  )
+  expect_identical(s$out[2], "")
+  expect_match(s$out[3], "^Run 20260101-000000 \\| commit ")
+  expect_identical(s$stamp$run_kind, "development")
+  expect_identical(s$parsed[[1]]$run_kind, "development")
+})
+
+test_that("a release candidate run's record says when it is a released result", {
+  skip_if_not_installed("jsonlite")
+  skip_if_not_installed("digest")
+  s <- stamp_banner_of("release_candidate")
+  expect_identical(
+    s$out[1],
+    paste0(
+      "**Release candidate.** A released result only if a results-v* ",
+      "release lists run 20260101-000000."
+    )
+  )
+  expect_identical(s$parsed[[1]]$run_kind, "release_candidate")
+})
+
+test_that("a record rendered outside the runner is stamped provisional", {
+  skip_if_not_installed("jsonlite")
+  skip_if_not_installed("digest")
+  outside <- "**Provisional: not a released result.** Rendered outside the pipeline runner."
+  for (kind in list("", "release", NA_character_, c("development", "x"))) {
+    s <- stamp_banner_of(kind)
+    expect_identical(s$out[1], outside)
+    expect_identical(s$stamp$run_kind, "")
+    expect_identical(s$parsed[[1]]$run_kind, "")
+  }
+})
+
+test_that("stamp_record reads the run kind from DCTOOLS_RUN_KIND", {
+  skip_if_not_installed("jsonlite")
+  skip_if_not_installed("digest")
+  repo <- local_git_repo()
+  store <- file.path(repo, "_targets")
+  dir.create(file.path(store, "objects"), recursive = TRUE)
+  saveRDS(1:3, file.path(store, "objects", "evidence"))
+  banner_with <- function(kind) {
+    withr::local_envvar(
+      DCTOOLS_RUN_ID = "20260101-000000",
+      DCTOOLS_RUN_KIND = kind
+    )
+    capture.output(stamp_record("evidence", store = store, repo = repo))[1]
+  }
+  expect_match(banner_with("development"), "Development run 20260101-000000\\.$")
+  expect_match(banner_with("release_candidate"), "^\\*\\*Release candidate\\.\\*\\*")
+  expect_match(banner_with(NA), "Rendered outside the pipeline runner\\.$")
 })
 
 test_that(".strip_credentials removes everything up to the last @ before the host", {

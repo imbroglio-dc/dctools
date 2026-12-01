@@ -8,6 +8,7 @@ stamp_record(
   targets_read,
   store = NULL,
   run_id = Sys.getenv("DCTOOLS_RUN_ID"),
+  run_kind = Sys.getenv("DCTOOLS_RUN_KIND"),
   repo = "."
 )
 }
@@ -22,19 +23,35 @@ project.}
 \item{run_id}{The run id; defaults to the \code{DCTOOLS_RUN_ID} environment
 variable that \code{\link[=run_targets_safe]{run_targets_safe()}} sets.}
 
+\item{run_kind}{The run kind; defaults to the \code{DCTOOLS_RUN_KIND}
+environment variable that \code{\link[=run_targets_safe]{run_targets_safe()}} sets (\code{"development"},
+or \code{"release_candidate"} for a ledgered run).}
+
 \item{repo}{The git repository.}
 }
 \value{
-The stamp (a list with \code{run_id}, \code{sha}, \code{dctools_version},
-\code{objects}), invisibly.
+The stamp (a list with \code{run_id}, \code{run_kind}, \code{sha},
+\code{dctools_version}, \code{objects}), invisibly. \code{run_kind} is
+\code{"development"}, \code{"release_candidate"} or \code{""} (any other value).
 }
 \description{
 Called in a Quarto (or R Markdown) record built by a targets pipeline,
-in a chunk with \code{results = "asis"}. Prints one human-readable line (run
+in a chunk with \code{results = "asis"}. Prints a banner paragraph saying
+whether the record can be a released result, one human-readable line (run
 id, git commit, dctools version) and an HTML comment holding the same
-data plus the SHA-256 of each stored object the record read.
-\code{\link[=write_run_ledger]{write_run_ledger()}} reads the comment back and the audit (check C7)
+data plus the run kind and the SHA-256 of each stored object the record
+read. \code{\link[=write_run_ledger]{write_run_ledger()}} reads the comment back and the audit (check C7)
 compares it with the ledger.
+}
+\details{
+The banner is plain markdown, chosen by the run kind (a render cannot know
+the release id, which is allocated after the release candidate run):
+\itemize{
+\item \code{"development"}: \verb{**Provisional: not a released result.** Development run <run_id>.}
+\item \code{"release_candidate"}: \verb{**Release candidate.** A released result only if a results-v* release lists run <run_id>.}
+\item anything else, including \code{""} (rendered outside \code{\link[=run_targets_safe]{run_targets_safe()}}):
+\verb{**Provisional: not a released result.** Rendered outside the pipeline runner.}
+}
 }
 \examples{
 \dontrun{
