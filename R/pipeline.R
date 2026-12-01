@@ -712,12 +712,16 @@ read_debug_status <- function(debug_dir, target_name) {
     dir = "docs/runs",
     reportable = character(0),
     extra_inputs = character(0),
-    documents = character(0),
     records = character(0),
     input_dirs = character(0),
     env_packages = character(0)
   )
-  utils::modifyList(defaults, ledger)
+  out <- utils::modifyList(defaults, ledger)
+  # Run from the project root: the declared decision documents, or none.
+  if (is.null(out$documents)) {
+    out$documents <- .lock_documents(".")
+  }
+  out
 }
 
 .format_audit_summary <- function(result, ledger_file) {
@@ -814,7 +818,9 @@ read_debug_status <- function(debug_dir, target_name) {
 #'   the current time.
 #' @param ledger `NULL`, or a named list turning on the run ledger and audit
 #'   (see [write_run_ledger()] and [audit_run()]): `dir` (default
-#'   `"docs/runs"`), `reportable`, `links`, `extra_inputs`, `documents`,
+#'   `"docs/runs"`), `reportable`, `links` (default: derived by
+#'   [decision_links()]), `extra_inputs`, `documents` (default: the
+#'   `decision_documents` declared in `contracts/requirements.yml`),
 #'   `records`, `input_dirs` and `env_packages`. The declared inputs, the
 #'   literal paths of file targets and the files under `input_dirs` are
 #'   hashed before the pipeline runs, for the ledger's input stability

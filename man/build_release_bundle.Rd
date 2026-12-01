@@ -9,7 +9,7 @@ build_release_bundle(
   ledger_path,
   lock = NULL,
   requirements = "contracts/requirements.yml",
-  unresolved = "records/unresolved.yml",
+  documents = NULL,
   store = NULL,
   script = NULL,
   repo = "."
@@ -20,12 +20,17 @@ build_release_bundle(
 
 \item{ledger_path}{The release run's ledger (\verb{<run_id>.json}).}
 
-\item{lock}{\code{NULL}, or a list with the arguments the project passes to
-\code{\link[=check_computation_lock]{check_computation_lock()}}: \code{links}, \code{config} and optionally \code{path}.}
+\item{lock}{\code{NULL} when the project has no computation lock, or a list
+with the arguments the project passes to \code{\link[=check_computation_lock]{check_computation_lock()}}
+(\code{links}, \code{config}, \code{documents} and \code{path}, each optional: \code{list()}
+takes the defaults).}
 
-\item{requirements, unresolved}{Paths, relative to \code{repo}, of the
-requirements (\code{contracts/requirements.yml}) and the unresolved-item
-inventory (\code{records/unresolved.yml}).}
+\item{requirements}{Path, relative to \code{repo}, of the requirements
+(\code{contracts/requirements.yml}).}
+
+\item{documents}{The decision documents the inventory is read from and
+the manifest hashes; \code{NULL} for the \code{decision_documents} the
+requirements declare.}
 
 \item{store, script}{The targets store and script; default to the
 project's configuration.}
@@ -55,16 +60,31 @@ this version,
 \code{reproduced} is \code{not_run} (no identified prior run), and
 \code{disclosure_approved} is \code{not_run} because the release approval decides it.
 
+\strong{The unresolved items} are read from the decision documents (see
+\code{\link[=read_open_items]{read_open_items()}}): every decision or check chunk that is not
+\code{decided}, and every item of a \code{kind: open} chunk.
+
 \strong{The checklist} lists each check with its requirement and outcome, the
-unresolved items and the blockers, and proposes no acceptances. A required
-check that did not pass, and an item relevant to the release that is not
-resolved, are waivable blockers. Missing or invalid requirements, an
-invalid inventory, failed input checks (audit C5 or C10) and a missing
-deliverable are nonwaivable.
+unresolved items, the blockers and the changes since the plan, and
+proposes no acceptances. Waivable blockers: a required check that did not
+pass; an item relevant to the release that is not resolved; each of the
+lock's coverage items (\code{no_target} and \code{unlinked} entries); no \verb{plan-v*}
+tag that is an ancestor of A; and each change to the builder's tests
+since the latest \verb{plan-v*} tag (a \code{test_that()} block removed or
+modified, with fewer expectations or an added skip noted, or a
+file-level skip added). Nonwaivable: missing or invalid requirements, an
+inventory that cannot be read (no declared decision documents, a missing
+document, a label used twice, an unreadable open item), failed input
+checks (audit C5 or C10) and a missing deliverable.
+
+\strong{The changes since the plan} compare A with the latest \verb{plan-v*} tag:
+the files changed, grouped by top-level directory, with line counts only;
+the lock's changes against the lock at the tag; and the test changes
+above.
 
 \strong{The manifest} lists the release and run IDs, the analysis commit A,
-the digests of the requirements and inventory, and every bundle file with
-its SHA-256. It does not hash itself and names no evidence commit,
+the digests of the requirements and of each decision document (as git
+stores them at A), and every bundle file with its SHA-256. It does not hash itself and names no evidence commit,
 approval or tag. Its own SHA-256 is the digest the approval and tag repeat.
 
 The build stops (class \code{dctools_release_error}) unless HEAD is A, the

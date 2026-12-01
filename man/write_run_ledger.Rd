@@ -10,7 +10,7 @@ write_run_ledger(
   reportable = character(0),
   links = NULL,
   extra_inputs = character(0),
-  documents = character(0),
+  documents = NULL,
   records = character(0),
   store = NULL,
   script = NULL,
@@ -31,15 +31,18 @@ ignored by the clean-tree check.}
 \item{reportable}{Names of targets whose values are dctools reports to
 index.}
 
-\item{links}{\code{NULL} or a data frame with character columns
-\code{decision_id}, \code{decision_status}, \code{target} and \code{role} (\code{"args"} or
-\code{"evidence"}), one row per decision-target pair; a decision with no
-target has a row with \code{target = NA}.}
+\item{links}{\code{NULL} for the links \code{\link[=decision_links]{decision_links()}} derives from
+\code{documents} and the targets' commands, or a data frame with character
+columns \code{decision_id}, \code{decision_status}, \code{target} and \code{role}, one row
+per decision-target pair (a decision with no target has a row with
+\code{target = NA}), used instead.}
 
 \item{extra_inputs}{Files the pipeline reads that are not
 \code{format = "file"} targets.}
 
-\item{documents}{Decision and configuration files to hash.}
+\item{documents}{Decision and configuration files to hash; \code{NULL} for
+the \code{decision_documents} declared in \code{contracts/requirements.yml} (none
+when it declares none).}
 
 \item{records}{Rendered record files carrying a \code{\link[=stamp_record]{stamp_record()}} stamp.}
 
@@ -106,7 +109,7 @@ when unknown.
 \dontrun{
 write_run_ledger("docs/runs", "20261020-093000",
                  reportable = c("eb_run_status", "eb_evidence_prep"),
-                 documents = "data/metadata/EARLYBURN/prep_decisions.yml")
+                 documents = c("docs/sap/sap.qmd", "workbooks/clinical.qmd"))
 }
 }
 \seealso{

@@ -1,4 +1,70 @@
-# dctools (development version)
+# dctools 0.2.0
+
+* **Decided settings, part 4: release, ledger, runner and scaffold**
+  (decided-settings design, sections 3.7, 3.8 and 4.1; audit AUD-010,
+  AUD-013, AUD-019).
+  * **Breaking:** `build_release_bundle()` drops `unresolved` and gains
+    `documents`. The unresolved-item inventory is read from the decision
+    documents (non-decided decision or check chunks and `kind: open`
+    chunks); `records/unresolved.yml` is no longer read or required. An
+    inventory that cannot be read is a nonwaivable `inventory:invalid`
+    blocker.
+  * The checklist (schema 2) adds waivable blockers for each lock coverage
+    item (`lock:no_target:...`, `lock:unlinked:...`), for no `plan-v*` tag
+    that is an ancestor of A (`plan:missing`), and for each change to
+    `tests/testthat/` since the latest `plan-v*` tag (a `test_that()` block
+    removed or modified, with fewer expectations or an added skip noted,
+    or a file-level skip added). A **changes since the plan** section lists
+    the files changed by top-level directory (names and line counts) and the
+    lock's changes against the tag's lock.
+  * The manifest (schema 2) hashes each decision document at A instead of
+    `records/unresolved.yml`; `verify_release()` checks those digests, that
+    the hashed documents are the ones the requirements at A declare, and
+    still verifies schema 1 manifests.
+  * `write_run_ledger()` and `run_targets_safe(ledger = )` default
+    `documents` to the declared decision documents and `links` to
+    `decision_links()`.
+  * `decision_links()` gives a no-target row only for a *decided* decision or
+    check chunk; a chunk not yet decided is an open item, not a missing
+    target (so run audit check C6 is not failed by work in progress).
+  * `create_project(type = "analysis")` writes `contracts/requirements.yml`
+    declaring `docs/sap/sap.qmd` and creates `docs/sap/`; the `_targets.R`
+    stub sets `tar_option_set(packages = character())` and names the
+    disclosure-safe runner instead of `tar_make()`.
+
+* **Lock schema 2, part 2** (decided-settings design, sections 3.5 item 5
+  and 3.6). Each linked target's lock entry lists the project functions
+  its command depends on, transitively (`codetools::findGlobals()`,
+  counting functions passed as values), each with file, line and the
+  SHA-256 of its parse without source references, so a changed rule or
+  helper body changes the lock and formatting does not. A project
+  function the lock relies on that is defined twice is an error
+  (`dctools_lock_ambiguous_function`). Calls outside the project and base
+  R without `pkg::` are listed per function as `unnamespaced`, and are
+  `unresolved: unnamespaced` in a linked target's own command. A decided
+  rule that no applying target depends on is a `no_target` coverage item.
+  `lock_review_table()` groups rows by decision document, shows function
+  hashes (`changed` against the baseline) and settings at their chunk's
+  line, and appends the requirements file (`requirements`, audit
+  AUD-024). `codetools` joins Imports.
+
+* **Lock schema 2, part 1** (decided-settings design, section 3.5; audit
+  AUD-001, AUD-002, AUD-003). `computation_lock()` and friends gain
+  `documents` (default: `decision_documents` in
+  `contracts/requirements.yml`), and `links = NULL` now means the links
+  derived from the documents and the targets' commands. `list()` literals
+  are recorded. A `decision_args()` target's settings are read from its
+  chunk (status `document`, with the chunk's status, decider, date,
+  authority and rule). A bare symbol is `reference` (with `resolved_by`
+  for an args target), `function` (a project function), or `unresolved`
+  with reason `global` (with the assigned value) or `unknown symbol`. A
+  project function's formals that a call leaves to their defaults are
+  `unresolved: default not supplied`, and `apply_rule()` is read through
+  to the rule's formals. Coverage entries: `no_target` (role `coverage`)
+  for a decided decision or check chunk with no args target, a rule that
+  is no project function, or an args target nothing applies; `unlinked`
+  for a target description citing a decision no link covers. Existing
+  locks are schema 1; the first regeneration is a reviewed lock change.
 
 * Decided settings, part 1 (decided-settings design, sections 3.1-3.4 and
   3.7): decisions are read from *decision chunks* in the source of the

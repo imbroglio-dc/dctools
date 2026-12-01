@@ -10,16 +10,19 @@ vgit <- function(proj, ...) {
   out
 }
 
-verify_fixture <- function(blockers = list(), env = parent.frame()) {
+verify_fixture <- function(blockers = list(), documents = "docs/sap/sap.qmd", schema1 = FALSE, env = parent.frame()) {
   proj <- withr::local_tempdir(.local_envir = env)
   vgit(proj, "init", "-q", "-b", "main")
   vgit(proj, "config", "user.email", "t@example.com")
   vgit(proj, "config", "user.name", "t")
   dir.create(file.path(proj, "contracts"))
   dir.create(file.path(proj, "records"))
+  dir.create(file.path(proj, "docs", "sap"), recursive = TRUE)
   dir.create(file.path(proj, "R"))
-  writeLines(c("requirements_schema_version: 1", "release_approver: owner-login"),
+  writeLines(c("requirements_schema_version: 1", "release_approver: owner-login",
+               "decision_documents:", "  - docs/sap/sap.qmd"),
              file.path(proj, "contracts", "requirements.yml"))
+  writeLines(c("# Plan", "", "No decisions yet."), file.path(proj, "docs", "sap", "sap.qmd"))
   writeLines(c("unresolved_schema_version: 1", "items: []"), file.path(proj, "records", "unresolved.yml"))
   writeLines("f <- function() 1", file.path(proj, "R", "analysis.R"))
   vgit(proj, "add", "-A")
@@ -34,8 +37,17 @@ verify_fixture <- function(blockers = list(), env = parent.frame()) {
   .write_json_file(list(release_id = rid, checklist_schema_version = 1L, blockers = blockers), file.path(bundle, "checklist.json"))
   withr::with_dir(proj, .write_manifest(
     file.path("evidence", "releases", rid), rid, "20261105-120000", a,
-    "contracts/requirements.yml", "records/unresolved.yml"
+    "contracts/requirements.yml", documents
   ))
+  if (schema1) {
+    # A manifest written before schema 2 hashed records/unresolved.yml.
+    path <- file.path(bundle, "manifest.json")
+    m <- jsonlite::read_json(path, simplifyVector = FALSE)
+    m$manifest_schema_version <- 1L
+    m$documents <- NULL
+    m$unresolved_sha256 <- .git_blob_sha256(proj, a, "records/unresolved.yml")
+    .write_json_file(m, path)
+  }
   vgit(proj, "add", "-A")
   vgit(proj, "commit", "-q", "-m", "E")
   list(
@@ -237,4 +249,29 @@ test_that("a release that does not verify is not archived", {
     class = "dctools_release_unverified"
   )
   expect_false(dir.exists(file.path(fx$proj, "evidence", "approvals")))
+})
+test_that("V2 checks the decision documents the manifest hashes against A", {
+  skip_verify()
+  fx <- verify_fixture()
+  manifest <- jsonlite::read_json(
+    file.path(fx$proj, "evidence", "releases", rid, "manifest.json"),
+    simplifyVector = FALSE
+  )
+  expect_identical(manifest$manifest_schema_version, 2L)
+  expect_identical(manifest$documents[[1]]$path, "docs/sap/sap.qmd")
+  expect_null(manifest$unresolved_sha256)
+  expect_identical(status(verify(fx, list(review(fx))), "V2"), "PASS")
+
+  # A manifest that hashes other documents than the requirements declare.
+  other <- verify_fixture(documents = character(0))
+  result <- verify(other, list(review(other)))
+  expect_identical(status(result, "V2"), "FAIL")
+  expect_true(
+    "the manifest's decision documents differ from those the requirements at A declare" %in%
+      details(result, "V2")
+  )
+
+  # A schema 1 manifest still verifies against records/unresolved.yml.
+  old <- verify_fixture(schema1 = TRUE)
+  expect_identical(status(verify(old, list(review(old))), "V2"), "PASS")
 })

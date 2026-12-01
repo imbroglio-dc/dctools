@@ -9,15 +9,17 @@
 \title{Build, write, check and review a computation lock}
 \usage{
 computation_lock(
-  links,
+  links = NULL,
   config = NULL,
+  documents = NULL,
   script = targets::tar_config_get("script"),
   repo = "."
 )
 
 write_computation_lock(
-  links,
+  links = NULL,
   config = NULL,
+  documents = NULL,
   path = "contracts/computation.lock",
   script = targets::tar_config_get("script"),
   repo = "."
@@ -30,21 +32,34 @@ read_computation_lock(
 )
 
 check_computation_lock(
-  links,
+  links = NULL,
   config = NULL,
+  documents = NULL,
   path = "contracts/computation.lock",
   script = targets::tar_config_get("script"),
   repo = "."
 )
 
-lock_review_table(lock, baseline = NULL)
+lock_review_table(
+  lock,
+  baseline = NULL,
+  requirements = "contracts/requirements.yml",
+  repo = "."
+)
 }
 \arguments{
-\item{links}{A data frame with character columns \code{decision_id},
-\code{decision_status}, \code{target} and \code{role}, as for \code{\link[=write_run_ledger]{write_run_ledger()}}.}
+\item{links}{\code{NULL} for the links derived from the decision documents and
+the targets' commands (as \code{\link[=decision_links]{decision_links()}} gives them), or a data
+frame with character columns \code{decision_id}, \code{decision_status}, \code{target}
+and \code{role}, as for \code{\link[=write_run_ledger]{write_run_ledger()}}, used instead (bind the derived
+links to it to add roles the derivation cannot see).}
 
 \item{config}{\code{NULL}, or the path (relative to \code{repo}) of the YAML file
 that \code{config$...} arguments resolve against, at its top level.}
+
+\item{documents}{The decision documents, relative to \code{repo}; \code{NULL} for
+the \code{decision_documents} declared in \code{contracts/requirements.yml}, or
+none when it declares none.}
 
 \item{script}{The targets script.}
 
@@ -57,6 +72,9 @@ or \code{NULL} for the working tree.}
 
 \item{lock, baseline}{Locks as returned by \code{computation_lock()} or
 \code{read_computation_lock()}.}
+
+\item{requirements}{For \code{lock_review_table()}, the requirements file
+(relative to \code{repo}) shown after the tables, or \code{NULL} for none.}
 }
 \value{
 \code{computation_lock()} and \code{read_computation_lock()} return the lock
@@ -73,30 +91,83 @@ without running project code.
 \details{
 \itemize{
 \item \code{literal}: a number, string, \code{TRUE}/\code{FALSE}, \code{NULL}, \code{NA}, a negative
-number, or \code{c()} of these; the value is recorded.
+number, \code{c()} of these, or \code{list()} of literals, nested; the value is
+recorded.
 \item \code{config}: \code{config$a$b} or \code{config[["a"]][["b"]]} found in the declared
 YAML \code{config} file; the key and value are recorded.
-\item \code{reference}: a bare symbol (another target, a global, a function).
-\item \code{unresolved}: anything else, or a config key that is missing or has no
-config file, with a \code{reason}. Unresolved items stay visible until a
-human reviews them; nothing is guessed.
+\item \code{document}: a setting of a decision chunk, read by the lock itself from
+a target whose command is \verb{decision_args(<document>, "<key>")}, with
+the same parser as \code{\link[=decision_args]{decision_args()}}. Each setting's value, document,
+chunk and line are recorded, and the chunk's \code{status}, \code{decided-by},
+\code{decided-on}, \code{authority} and \code{rule} go in the entry's \code{decision}. A
+chunk that \code{decision_args()} would refuse, or one in an undeclared
+document, is \code{unresolved} with the reason.
+\item \code{reference}: a bare symbol naming a target, with \code{resolved_by} (the
+decision) when the target is an args target.
+\item \code{function}: a bare symbol naming a project function (a top-level
+\verb{name <- function(...)} in the committed R files).
+\item \code{unresolved}: anything else, with a \code{reason}: \code{"global"} for a symbol
+assigned at the top level of the targets script (with the assigned
+expression, and its \code{value} when literal), \code{"unknown symbol"} for any
+other symbol, \code{"default not supplied"} for a formal of a project
+function that the call leaves to its default (with the default, and its
+\code{value} when literal; for \code{apply_rule()}, the rule's formals are
+checked against the settings its args target supplies, and one with no
+default is \code{"setting not supplied"}), and the config and expression
+reasons. Unresolved items stay visible until a human reviews them;
+nothing is guessed.
 }
 
 A command that is not a call to a function by name (an operator, a \verb{\{}
 block, \code{if}, a lambda) is \code{call_status: unsupported}, a target missing
 from the manifest is \code{missing_target}, and a decision with no target is
-listed with \code{target: null}. Helpers are not followed. Commands come from
+listed with \code{target: null}. Commands and descriptions come from
 \code{tar_manifest()}; locations come from parsing the committed R files for
 \verb{tar_target(<name>, ...)} (\code{location: null} for targets defined another
-way). The lock (schema version 1) is JSON with entries sorted by decision
-and target and no timestamp, commit or generator version, so the same
+way).
+
+Coverage is recorded as entries too. A decided decision or check chunk
+gets a \code{no_target} entry (role \code{"coverage"}, with a \code{reason}) when it has
+no args target, when its \code{rule} names no project function, or when no
+target passes its args target on. A target whose description cites a
+decision key, or an ID such as \code{SAP-012}, that no link pairs with it gets
+an \code{unlinked} entry (role \code{"description"}). A decided chunk whose args
+target is applied, but by no target that depends on its \code{rule}, gets a
+\code{no_target} entry too.
+
+\strong{Function hashes.} Each linked target's entry lists, in \code{functions}, the
+project functions its command depends on, transitively within project
+code, each as \code{name}, \code{file}, \code{line} and \code{sha256}. Dependencies come from
+\code{codetools::findGlobals()} on each definition, counting the functions it
+calls and the variables that name project functions (a rule passed as a
+value, as in \code{apply_rule(rule, ...)}). The hash is taken over the
+definition parsed without source references and serialized (version 3),
+so comments, spacing and line breaks do not change it; it is not required
+to agree across R versions. A project function the lock relies on that is
+defined more than once is an error of class
+\code{dctools_lock_ambiguous_function}.
+
+\strong{Namespacing.} Calls to functions outside the project and outside base
+R written without \verb{pkg::} are listed per hashed function as
+\code{unnamespaced}; one in a linked target's own command is an argument
+\code{unresolved} with reason \code{"unnamespaced"}. Packages are not hashed.
+
+The lock (schema version 2; \code{\link[=read_computation_lock]{read_computation_lock()}} reads 1 and 2) is
+JSON with the declared \code{documents} and entries sorted by decision, target
+and role, and no timestamp, commit or generator version, so the same
 source always gives the same bytes.
 
 \code{check_computation_lock()} rebuilds the lock and compares it byte for byte
 with the committed file; CI runs it so a hand-edited or stale lock fails.
-\code{lock_review_table()} renders the review table, with a change column
-against a \code{baseline} lock (the last approved one, e.g.
-\code{read_computation_lock(ref = "plan-v1")}). The lock acknowledges stated
+\code{lock_review_table()} renders the review table that the owner reads at
+\verb{plan-v*}: one Markdown table per decision document (and one for entries
+from no document), rows ordered by decision, with each setting's value and
+location (the chunk's line for a document setting), the chunk's status,
+decider, date, authority and rule, each function's hash (a changed one is
+\code{changed}), and every \code{unresolved}, \code{unlinked} and \code{no_target} item; the
+change column compares with a \code{baseline} lock (the last approved one,
+e.g. \code{read_computation_lock(ref = "plan-v1")}). The project's
+requirements file follows, verbatim. The lock acknowledges stated
 coverage; static extraction is not proof of runtime behavior.
 }
 \examples{

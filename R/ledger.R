@@ -522,13 +522,16 @@
 #' @param run_id The run id (`YYYYMMDD-HHMMSS`).
 #' @param reportable Names of targets whose values are dctools reports to
 #'   index.
-#' @param links `NULL` or a data frame with character columns
-#'   `decision_id`, `decision_status`, `target` and `role` (`"args"` or
-#'   `"evidence"`), one row per decision-target pair; a decision with no
-#'   target has a row with `target = NA`.
+#' @param links `NULL` for the links [decision_links()] derives from
+#'   `documents` and the targets' commands, or a data frame with character
+#'   columns `decision_id`, `decision_status`, `target` and `role`, one row
+#'   per decision-target pair (a decision with no target has a row with
+#'   `target = NA`), used instead.
 #' @param extra_inputs Files the pipeline reads that are not
 #'   `format = "file"` targets.
-#' @param documents Decision and configuration files to hash.
+#' @param documents Decision and configuration files to hash; `NULL` for
+#'   the `decision_documents` declared in `contracts/requirements.yml` (none
+#'   when it declares none).
 #' @param records Rendered record files carrying a [stamp_record()] stamp.
 #' @param store,script The targets store and script; default to the
 #'   project's configuration.
@@ -548,7 +551,7 @@
 #' \dontrun{
 #' write_run_ledger("docs/runs", "20261020-093000",
 #'                  reportable = c("eb_run_status", "eb_evidence_prep"),
-#'                  documents = "data/metadata/EARLYBURN/prep_decisions.yml")
+#'                  documents = c("docs/sap/sap.qmd", "workbooks/clinical.qmd"))
 #' }
 #' @export
 write_run_ledger <- function(
@@ -557,7 +560,7 @@ write_run_ledger <- function(
   reportable = character(0),
   links = NULL,
   extra_inputs = character(0),
-  documents = character(0),
+  documents = NULL,
   records = character(0),
   store = NULL,
   script = NULL,
@@ -574,6 +577,16 @@ write_run_ledger <- function(
   }
   if (is.null(script)) {
     script <- targets::tar_config_get("script")
+  }
+  if (is.null(documents)) {
+    documents <- .lock_documents(".")
+  }
+  if (is.null(links)) {
+    links <- if (length(documents)) {
+      decision_links(documents, script = script, repo = ".")
+    } else {
+      NULL
+    }
   }
   reports <- .load_reportable(store, reportable)
   root <- .git_root(repo)

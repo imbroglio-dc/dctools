@@ -104,7 +104,25 @@ test_that("create_project(type = 'analysis', targets = TRUE) writes a pipeline s
   )
   tf <- file.path(dest, "_targets.R")
   expect_true(file.exists(tf))
-  expect_match(paste(readLines(tf), collapse = "\n"), "tar_make", fixed = TRUE)
+  stub <- paste(readLines(tf), collapse = "\n")
+  # AUD-019: the stub names the runner, not a bare tar_make().
+  expect_match(stub, "Rscript code/pipeline/run_pipeline_safe.R", fixed = TRUE)
+  expect_false(grepl("Run with targets::tar_make()", stub, fixed = TRUE))
+  expect_match(stub, "tar_option_set(packages = character()", fixed = TRUE)
+  expect_true(is.expression(parse(tf)))
+})
+
+test_that("create_project(type = 'analysis') declares the decision documents", {
+  skip_if_not_installed("yaml")
+  parent <- withr::local_tempdir()
+  dest <- create_project("rproj", path = parent, type = "analysis", git = FALSE)
+  req <- yaml::read_yaml(file.path(dest, "contracts", "requirements.yml"))
+  expect_identical(req$requirements_schema_version, 1L)
+  expect_identical(req$decision_documents, "docs/sap/sap.qmd")
+  expect_identical(.declared_documents(dest), "docs/sap/sap.qmd")
+  expect_true(dir.exists(file.path(dest, "docs", "sap")))
+  # The SAP itself is the project-setup skill's template.
+  expect_false(file.exists(file.path(dest, "docs", "sap", "sap.qmd")))
 })
 
 test_that("create_project aborts on a non-empty destination", {
