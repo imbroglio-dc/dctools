@@ -1,4 +1,36 @@
-# dctools (development version)
+# dctools 0.2.0
+
+* **Decided settings, part 4: release, ledger, runner and scaffold**
+  (decided-settings design, sections 3.7, 3.8 and 4.1; audit AUD-010,
+  AUD-013, AUD-019).
+  * **Breaking:** `build_release_bundle()` drops `unresolved` and gains
+    `documents`. The unresolved-item inventory is read from the decision
+    documents (non-decided decision or check chunks and `kind: open`
+    chunks); `records/unresolved.yml` is no longer read or required. An
+    inventory that cannot be read is a nonwaivable `inventory:invalid`
+    blocker.
+  * The checklist (schema 2) adds waivable blockers for each lock coverage
+    item (`lock:no_target:...`, `lock:unlinked:...`), for no `plan-v*` tag
+    that is an ancestor of A (`plan:missing`), and for each change to
+    `tests/testthat/` since the latest `plan-v*` tag (a `test_that()` block
+    removed or modified, with fewer expectations or an added skip noted,
+    or a file-level skip added). A **changes since the plan** section lists
+    the files changed by top-level directory (names and line counts) and the
+    lock's changes against the tag's lock.
+  * The manifest (schema 2) hashes each decision document at A instead of
+    `records/unresolved.yml`; `verify_release()` checks those digests, that
+    the hashed documents are the ones the requirements at A declare, and
+    still verifies schema 1 manifests.
+  * `write_run_ledger()` and `run_targets_safe(ledger = )` default
+    `documents` to the declared decision documents and `links` to
+    `decision_links()`.
+  * `decision_links()` gives a no-target row only for a *decided* decision or
+    check chunk; a chunk not yet decided is an open item, not a missing
+    target (so run audit check C6 is not failed by work in progress).
+  * `create_project(type = "analysis")` writes `contracts/requirements.yml`
+    declaring `docs/sap/sap.qmd` and creates `docs/sap/`; the `_targets.R`
+    stub sets `tar_option_set(packages = character())` and names the
+    disclosure-safe runner instead of `tar_make()`.
 
 * **Lock schema 2, part 2** (decided-settings design, sections 3.5 item 5
   and 3.6). Each linked target's lock entry lists the project functions
