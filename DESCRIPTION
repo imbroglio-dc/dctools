@@ -22,6 +22,7 @@ Depends:
     R (>= 4.2.0)
 Imports:
     cli,
+    codetools,
     dplyr,
     fs,
     gert,

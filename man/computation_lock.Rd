@@ -40,7 +40,12 @@ check_computation_lock(
   repo = "."
 )
 
-lock_review_table(lock, baseline = NULL)
+lock_review_table(
+  lock,
+  baseline = NULL,
+  requirements = "contracts/requirements.yml",
+  repo = "."
+)
 }
 \arguments{
 \item{links}{\code{NULL} for the links derived from the decision documents and
@@ -67,6 +72,9 @@ or \code{NULL} for the working tree.}
 
 \item{lock, baseline}{Locks as returned by \code{computation_lock()} or
 \code{read_computation_lock()}.}
+
+\item{requirements}{For \code{lock_review_table()}, the requirements file
+(relative to \code{repo}) shown after the tables, or \code{NULL} for none.}
 }
 \value{
 \code{computation_lock()} and \code{read_computation_lock()} return the lock
@@ -123,7 +131,26 @@ gets a \code{no_target} entry (role \code{"coverage"}, with a \code{reason}) whe
 no args target, when its \code{rule} names no project function, or when no
 target passes its args target on. A target whose description cites a
 decision key, or an ID such as \code{SAP-012}, that no link pairs with it gets
-an \code{unlinked} entry (role \code{"description"}).
+an \code{unlinked} entry (role \code{"description"}). A decided chunk whose args
+target is applied, but by no target that depends on its \code{rule}, gets a
+\code{no_target} entry too.
+
+\strong{Function hashes.} Each linked target's entry lists, in \code{functions}, the
+project functions its command depends on, transitively within project
+code, each as \code{name}, \code{file}, \code{line} and \code{sha256}. Dependencies come from
+\code{codetools::findGlobals()} on each definition, counting the functions it
+calls and the variables that name project functions (a rule passed as a
+value, as in \code{apply_rule(rule, ...)}). The hash is taken over the
+definition parsed without source references and serialized (version 3),
+so comments, spacing and line breaks do not change it; it is not required
+to agree across R versions. A project function the lock relies on that is
+defined more than once is an error of class
+\code{dctools_lock_ambiguous_function}.
+
+\strong{Namespacing.} Calls to functions outside the project and outside base
+R written without \verb{pkg::} are listed per hashed function as
+\code{unnamespaced}; one in a linked target's own command is an argument
+\code{unresolved} with reason \code{"unnamespaced"}. Packages are not hashed.
 
 The lock (schema version 2; \code{\link[=read_computation_lock]{read_computation_lock()}} reads 1 and 2) is
 JSON with the declared \code{documents} and entries sorted by decision, target
@@ -132,9 +159,15 @@ source always gives the same bytes.
 
 \code{check_computation_lock()} rebuilds the lock and compares it byte for byte
 with the committed file; CI runs it so a hand-edited or stale lock fails.
-\code{lock_review_table()} renders the review table, with a change column
-against a \code{baseline} lock (the last approved one, e.g.
-\code{read_computation_lock(ref = "plan-v1")}). The lock acknowledges stated
+\code{lock_review_table()} renders the review table that the owner reads at
+\verb{plan-v*}: one Markdown table per decision document (and one for entries
+from no document), rows ordered by decision, with each setting's value and
+location (the chunk's line for a document setting), the chunk's status,
+decider, date, authority and rule, each function's hash (a changed one is
+\code{changed}), and every \code{unresolved}, \code{unlinked} and \code{no_target} item; the
+change column compares with a \code{baseline} lock (the last approved one,
+e.g. \code{read_computation_lock(ref = "plan-v1")}). The project's
+requirements file follows, verbatim. The lock acknowledges stated
 coverage; static extraction is not proof of runtime behavior.
 }
 \examples{
