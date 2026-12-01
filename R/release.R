@@ -121,7 +121,6 @@ allocate_release_id <- function(date = Sys.Date()) {
       title = it$title,
       owner = if (is.na(it$owner)) "" else it$owner,
       disposition = it$disposition,
-      relevant_to_release = isTRUE(it$relevant_to_release),
       source = it$source,
       location = paste0(it$document, ":", it$line)
     )
@@ -129,37 +128,52 @@ allocate_release_id <- function(date = Sys.Date()) {
   list(items = items, documents = documents, problems = res$problems)
 }
 
-# The lock's coverage items: a waivable blocker each (design 3.8).
+# The lock's coverage items and its values read from the config: a waivable
+# blocker each (design 3.2 and 3.8).
 .lock_coverage_blockers <- function(lock) {
   if (is.null(lock)) {
     return(list())
   }
   out <- list()
   ids <- character(0)
-  for (e in lock$entries) {
-    if (!isTRUE(e$call_status %in% c("no_target", "unlinked"))) {
-      next
-    }
-    id <- paste0(
-      "lock:",
-      e$call_status,
-      ":",
-      e$decision_id,
-      if (!is.null(e$target)) paste0("/", e$target)
-    )
+  add <- function(id, reason) {
     n <- sum(ids == id)
-    ids <- c(ids, id)
+    ids <<- c(ids, id)
     if (n) {
       id <- paste0(id, "#", n + 1L)
     }
-    reason <- if (!is.null(e$reason)) {
-      e$reason
-    } else if (identical(e$call_status, "no_target")) {
-      "no target is linked to this decision"
-    } else {
-      "unlinked"
+    out <<- c(out, list(.blocker(id, reason, FALSE)))
+  }
+  for (e in lock$entries) {
+    where <- paste0(
+      e$decision_id,
+      if (!is.null(e$target)) paste0("/", e$target)
+    )
+    if (isTRUE(e$call_status %in% c("no_target", "unlinked"))) {
+      reason <- if (!is.null(e$reason)) {
+        e$reason
+      } else if (identical(e$call_status, "no_target")) {
+        "no target is linked to this decision"
+      } else {
+        "unlinked"
+      }
+      add(
+        paste0("lock:", e$call_status, ":", where),
+        paste0("lock coverage: ", reason)
+      )
     }
-    out <- c(out, list(.blocker(id, paste0("lock coverage: ", reason), FALSE)))
+    for (a in e$arguments) {
+      if (identical(a$status, "unresolved") && identical(a$reason, "config")) {
+        add(
+          paste0("lock:config:", where, "/", a$config_key),
+          paste0(
+            "lock: ",
+            a$expression,
+            " reads the config, which is not a settings channel"
+          )
+        )
+      }
+    }
   }
   out
 }
@@ -384,7 +398,7 @@ allocate_release_id <- function(date = Sys.Date()) {
   if (is.null(changes)) {
     return(c(
       lines,
-      "No plan-v* tag is an ancestor of A; there is nothing to compare.",
+      "No plan-v* baseline: no plan-v* tag is an ancestor of A, so there is nothing to compare.",
       ""
     ))
   }
@@ -643,12 +657,19 @@ allocate_release_id <- function(date = Sys.Date()) {
   for (d in deliverables_missing) {
     blockers <- c(blockers, list(.blocker("deliverable:missing", paste0(d, " does not exist"), TRUE)))
   }
+  # Every item not resolved blocks, waivably: an open chunk still unresolved
+  # or an accepted limitation (cleared only by an accept: entry in the
+  # approval), and every decision or check chunk not decided.
   items <- unresolved$items
   for (it in items) {
-    if (it$relevant_to_release && !identical(it$disposition, "resolved")) {
+    if (!identical(it$disposition, "resolved")) {
       blockers <- c(blockers, list(.blocker(
         paste0("item:", it$id),
-        paste0("relevant to release and ", it$disposition),
+        if (identical(it$disposition, "accepted_limitation")) {
+          "accepted_limitation: cleared only by an accept: entry in the release approval"
+        } else {
+          it$disposition
+        },
         FALSE
       )))
     }
@@ -704,11 +725,11 @@ allocate_release_id <- function(date = Sys.Date()) {
   if (length(checklist$unresolved_items)) {
     lines <- c(
       lines,
-      "| ID | Where | Title | Owner | Disposition | Relevant to release |",
-      "| --- | --- | --- | --- | --- | --- |",
+      "| ID | Where | Title | Owner | Disposition |",
+      "| --- | --- | --- | --- | --- |",
       vapply(checklist$unresolved_items, function(it) {
-        sprintf("| %s | %s | %s | %s | %s | %s |", it$id, cell(it$location), cell(it$title), cell(it$owner),
-                it$disposition, if (it$relevant_to_release) "yes" else "no")
+        sprintf("| %s | %s | %s | %s | %s |", it$id, cell(it$location), cell(it$title), cell(it$owner),
+                it$disposition)
       }, "")
     )
   } else {
@@ -798,14 +819,19 @@ allocate_release_id <- function(date = Sys.Date()) {
 #'
 #' **The unresolved items** are read from the decision documents (see
 #' [read_open_items()]): every decision or check chunk that is not
-#' `decided`, and every item of a `kind: open` chunk.
+#' `decided`, and every `kind: open` chunk, each keyed by its chunk label.
 #'
 #' **The checklist** lists each check with its requirement and outcome, the
 #' unresolved items, the blockers and the changes since the plan, and
 #' proposes no acceptances. Waivable blockers: a required check that did not
-#' pass; an item relevant to the release that is not resolved; each of the
-#' lock's coverage items (`no_target` and `unlinked` entries); no `plan-v*`
-#' tag that is an ancestor of A; and each change to the builder's tests
+#' pass; each item that is not resolved (`item:<label>`: a `kind: open`
+#' chunk still `unresolved` or an `accepted_limitation`, which only an
+#' `accept:` entry in the release approval clears, and every decision or
+#' check chunk that is not `decided`); each of the lock's coverage items
+#' (`no_target` and `unlinked` entries, including a description citing a
+#' label no chunk has) and each value it lists as read from the config
+#' (`lock:config:...`); no `plan-v*` tag that is an ancestor of A; and each
+#' change to the builder's tests
 #' since the latest `plan-v*` tag (a `test_that()` block removed or
 #' modified, with fewer expectations or an added skip noted, or a
 #' file-level skip added). Nonwaivable: missing or invalid requirements, an
@@ -816,7 +842,8 @@ allocate_release_id <- function(date = Sys.Date()) {
 #' **The changes since the plan** compare A with the latest `plan-v*` tag:
 #' the files changed, grouped by top-level directory, with line counts only;
 #' the lock's changes against the lock at the tag; and the test changes
-#' above.
+#' above. With no `plan-v*` tag the section says there is no `plan-v*`
+#' baseline.
 #'
 #' **The manifest** lists the release and run IDs, the analysis commit A,
 #' the digests of the requirements and of each decision document (as git

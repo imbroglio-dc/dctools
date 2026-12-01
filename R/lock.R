@@ -2,7 +2,7 @@
 #
 # A bounded, deterministic record of the settings each decision-linked target
 # passes: the top-level call of its command and each argument, classified as a
-# literal, a config value, a reference or unresolved. Project code is parsed,
+# literal, a decision-chunk setting, a reference or unresolved. Project code is parsed,
 # never run. Spec: biostat-support
 # docs/superpowers/specs/2026-11-05-computation-lock-design.md.
 
@@ -130,29 +130,21 @@
   }
   keys <- .config_keys(expr)
   if (!is.null(keys)) {
-    key <- paste(keys, collapse = ".")
-    if (!ctx$config_declared) {
-      return(c(
-        arg,
-        list(
-          status = "unresolved",
-          reason = "no config file declared",
-          config_key = key
-        )
-      ))
+    # The config is retired as a settings channel (decided-settings design
+    # 3.2): a value read from it is visible but unresolved, with its value
+    # when the key is present in the declared config file.
+    out <- list(
+      status = "unresolved",
+      reason = "config",
+      config_key = paste(keys, collapse = ".")
+    )
+    if (ctx$config_declared) {
+      found <- .config_lookup(ctx$config_data, keys)
+      if (!inherits(found, "dctools_not_found")) {
+        out["value"] <- list(found)
+      }
     }
-    found <- .config_lookup(ctx$config_data, keys)
-    if (inherits(found, "dctools_not_found")) {
-      return(c(
-        arg,
-        list(
-          status = "unresolved",
-          reason = "config key not found",
-          config_key = key
-        )
-      ))
-    }
-    return(c(arg, list(status = "config", config_key = key, value = found)))
+    return(c(arg, out))
   }
   if (is.name(expr)) {
     return(c(arg, .lock_symbol(as.character(expr), ctx)))
@@ -748,8 +740,6 @@
 #' * `literal`: a number, string, `TRUE`/`FALSE`, `NULL`, `NA`, a negative
 #'   number, `c()` of these, or `list()` of literals, nested; the value is
 #'   recorded.
-#' * `config`: `config$a$b` or `config[["a"]][["b"]]` found in the declared
-#'   YAML `config` file; the key and value are recorded.
 #' * `document`: a setting of a decision chunk, read by the lock itself from
 #'   a target whose command is `decision_args(<document>, "<key>")`, with
 #'   the same parser as [decision_args()]. Each setting's value, document,
@@ -768,9 +758,14 @@
 #'   function that the call leaves to its default (with the default, and its
 #'   `value` when literal; for `apply_rule()`, the rule's formals are
 #'   checked against the settings its args target supplies, and one with no
-#'   default is `"setting not supplied"`), and the config and expression
-#'   reasons. Unresolved items stay visible until a human reviews them;
-#'   nothing is guessed.
+#'   default is `"setting not supplied"`), `"config"` for `config$a$b` or
+#'   `config[["a"]][["b"]]` (with `config_key`, and the `value` when the key
+#'   is present in the declared YAML `config` file: the config is no longer
+#'   a settings channel, so its values are listed, not accepted, and each is
+#'   a waivable blocker at release), and `"expression"` for any other call.
+#'   Unresolved items stay visible until a human reviews them; nothing is
+#'   guessed. (Schema 1 locks recorded a config value found in the file as
+#'   status `config`; [read_computation_lock()] still reads them.)
 #'
 #' A command that is not a call to a function by name (an operator, a `{`
 #' block, `if`, a lambda) is `call_status: unsupported`, a target missing
@@ -783,11 +778,24 @@
 #' Coverage is recorded as entries too. A decided decision or check chunk
 #' gets a `no_target` entry (role `"coverage"`, with a `reason`) when it has
 #' no args target, when its `rule` names no project function, or when no
-#' target passes its args target on. A target whose description cites a
-#' decision key, or an ID such as `SAP-012`, that no link pairs with it gets
-#' an `unlinked` entry (role `"description"`). A decided chunk whose args
-#' target is applied, but by no target that depends on its `rule`, gets a
-#' `no_target` entry too.
+#' target passes its args target on. A decided chunk whose args target is
+#' applied, but by no target that depends on its `rule`, gets a `no_target`
+#' entry too.
+#'
+#' **Decision citations.** A target description cites decisions with the
+#' marker `decision:` followed by chunk labels separated by commas, as in
+#' `description = "Clean creatinine. decision: creatinine_units,
+#' one_row_per_patient"`. The marker is matched in any case; labels are
+#' snake_case. The list runs to the end of the line or sentence: it ends at
+#' the first character that is not a letter, digit, `_`, `-`, a comma or a
+#' space or tab beside a comma. The pattern (PCRE) is
+#' `(?i)\bdecision:[ \t]*([a-z0-9_-]+(?:[ \t]*,[ \t]*[a-z0-9_-]+)*)`;
+#' capitals, digits and hyphens are matched so that a malformed label is
+#' reported, not skipped. The marker is the only citation form: a label or
+#' ID written in a description without it is not a citation. A cited label
+#' that no link pairs with the target gets an `unlinked` entry (role
+#' `"description"`), and so does a cited label that no decision chunk has,
+#' with a reason saying so.
 #'
 #' **Function hashes.** Each linked target's entry lists, in `functions`, the
 #' project functions its command depends on, transitively within project
@@ -833,7 +841,8 @@
 #'   the `decision_documents` declared in `contracts/requirements.yml`, or
 #'   none when it declares none.
 #' @param config `NULL`, or the path (relative to `repo`) of the YAML file
-#'   that `config$...` arguments resolve against, at its top level.
+#'   whose values `config$...` arguments read, at its top level. The values
+#'   are recorded so the review shows them; they stay `unresolved`.
 #' @param script The targets script.
 #' @param repo The project root (a git repository).
 #' @param path Where the lock lives, relative to `repo`.
@@ -849,12 +858,19 @@
 #'   `dctools_lock_mismatch`; `lock_review_table()` returns Markdown lines.
 #' @examples
 #' \dontrun{
-#' links <- data.frame(
-#'   decision_id = "D3", decision_status = "approved",
-#'   target = "cohort", role = "args"
+#' # Links derived from the decision documents declared in
+#' # contracts/requirements.yml:
+#' write_computation_lock()
+#' check_computation_lock()
+#' # Adding a link the derivation cannot see:
+#' links <- rbind(
+#'   decision_links(),
+#'   data.frame(
+#'     decision_id = "cohort_inclusion", decision_status = "decided",
+#'     target = "cohort", role = "args"
+#'   )
 #' )
-#' write_computation_lock(links, config = "config/analysis.yml")
-#' check_computation_lock(links, config = "config/analysis.yml")
+#' write_computation_lock(links)
 #' writeLines(lock_review_table(
 #'   read_computation_lock(),
 #'   baseline = read_computation_lock(ref = "plan-v1")
@@ -1094,8 +1110,29 @@ computation_lock <- function(
   out
 }
 
-# `unlinked` entries: a target description that cites a decision key, or an
-# ID of the form SAP-nnn, that no link (derived or given) pairs with it.
+# A decision citation in a target description: the marker `decision:` (any
+# case), then one label or several separated by commas. The list ends at the
+# first character that is not part of a label, a comma or the spaces around
+# one (the end of the line or sentence). Labels are snake_case; the label
+# class also takes capitals, digits and hyphens so that a malformed citation
+# (`decision: SAP-012`) is reported as citing a label no chunk has, rather
+# than skipped.
+.citation_pattern <- "(?i)\\bdecision:[ \\t]*([a-z0-9_-]+(?:[ \\t]*,[ \\t]*[a-z0-9_-]+)*)"
+
+# The decision labels a description cites, in order, each once.
+.cited_labels <- function(desc) {
+  if (is.na(desc) || !nzchar(desc)) {
+    return(character(0))
+  }
+  m <- regmatches(desc, gregexpr(.citation_pattern, desc, perl = TRUE))[[1]]
+  lists <- sub("(?i)^decision:[ \\t]*", "", m, perl = TRUE)
+  labels <- trimws(unlist(strsplit(lists, ",", fixed = TRUE)))
+  unique(labels[nzchar(labels)])
+}
+
+# `unlinked` entries: a target description that cites a decision label (with
+# the `decision:` marker) that no link (derived or given) pairs with it,
+# including a label that no decision chunk has.
 .unlinked_entries <- function(manifest, index, rows, locations) {
   linked <- vapply(
     rows,
@@ -1104,14 +1141,8 @@ computation_lock <- function(
   )
   out <- list()
   for (i in seq_len(nrow(manifest))) {
-    desc <- manifest$description[i]
-    if (is.na(desc) || !nzchar(desc)) {
-      next
-    }
     target <- manifest$name[i]
-    tokens <- unique(regmatches(desc, gregexpr("[A-Za-z0-9_.-]+", desc))[[1]])
-    cited <- tokens[tokens %in% names(index) | grepl("^SAP-[0-9]+$", tokens)]
-    for (key in cited) {
+    for (key in .cited_labels(manifest$description[i])) {
       if (paste(key, target, sep = "\r") %in% linked) {
         next
       }
@@ -1131,7 +1162,11 @@ computation_lock <- function(
           call = NULL,
           call_status = "unlinked",
           expression = NULL,
-          reason = "the target's description cites it; no link pairs them",
+          reason = if (is.null(chunk)) {
+            "the target's description cites it; the label matches no decision chunk"
+          } else {
+            "the target's description cites it; no link pairs them"
+          },
           arguments = list()
         ))
       )
@@ -1271,6 +1306,19 @@ check_computation_lock <- function(
     what <- arg$expression
     if (!is.null(arg$assigned)) {
       what <- paste0(what, " <- ", arg$assigned)
+    }
+    if (identical(arg$reason, "config") && "value" %in% names(arg)) {
+      what <- paste0(
+        what,
+        " = ",
+        jsonlite::toJSON(
+          arg$value,
+          auto_unbox = TRUE,
+          null = "null",
+          na = "null",
+          digits = NA
+        )
+      )
     }
     return(sprintf("%s (%s)", what, arg$reason))
   }

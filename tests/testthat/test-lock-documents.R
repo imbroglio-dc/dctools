@@ -31,7 +31,7 @@ doc_lock_rules <- function(creatinine_units = "function(d, divisor) {") {
 
 doc_lock_script <- function(
   egfr_cutoff = 60,
-  ckd_description = "SAP-012",
+  ckd_description = "Flag CKD. decision: secondary_model",
   load = FALSE
 ) {
   c(
@@ -47,16 +47,16 @@ doc_lock_script <- function(
     "  tar_target(creatinine_units_args, dctools::decision_args(clinical_workbook, \"creatinine_units\")),",
     "  tar_target(one_row_per_patient_args, dctools::decision_args(clinical_workbook, \"one_row_per_patient\")),",
     "  tar_target(creat_mgdl, dctools::apply_rule(creatinine_units, raw_clinical, creatinine_units_args),",
-    "    description = \"creatinine_units\"),",
+    "    description = \"decision: creatinine_units\"),",
     sprintf(
       "  tar_target(ckd, flag_ckd(creat_mgdl, cutoff = egfr_cutoff), description = \"%s\"),",
       ckd_description
     ),
-    "  tar_target(sap_007_args, dctools::decision_args(sap, \"SAP-007\")),",
-    "  tar_target(fit, fit_primary(ckd, settings = sap_007_args)),",
-    "  tar_target(sap_020_args, dctools::decision_args(sap, \"SAP-020\")),",
-    "  tar_target(grid_cell, seq_along(sap_020_args$grid)),",
-    "  tar_target(grid_fits, fit_grid_cell(ckd, settings = sap_020_args, cell = grid_cell),",
+    "  tar_target(primary_model_args, dctools::decision_args(sap, \"primary_model\")),",
+    "  tar_target(fit, fit_primary(ckd, settings = primary_model_args)),",
+    "  tar_target(sensitivity_grid_args, dctools::decision_args(sap, \"sensitivity_grid\")),",
+    "  tar_target(grid_cell, seq_along(sensitivity_grid_args$grid)),",
+    "  tar_target(grid_fits, fit_grid_cell(ckd, settings = sensitivity_grid_args, cell = grid_cell),",
     "    pattern = map(grid_cell))",
     ")"
   )
@@ -68,13 +68,13 @@ grid_chunk <- function(alpha = 0.05) {
     "## Sensitivity grid",
     "",
     "```{r}",
-    "#| label: SAP-020",
+    "#| label: sensitivity_grid",
     "#| status: decided",
     "#| decided-by: B. Owner",
     "#| decided-on: 2026-11-21",
     "#| authority: PI",
     "#| rule: fit_grid_cell",
-    "sap_020_args <- list(grid = list(",
+    "sensitivity_grid_args <- list(grid = list(",
     sprintf("  list(alpha = %s, trim = 0.01),", alpha),
     "  list(alpha = 0.1, trim = 0.05)",
     "))",
@@ -213,14 +213,14 @@ test_that("schema 2 resolves decision chunks and derives links and coverage", {
   expect_identical(applies$arguments[[3]]$resolved_by, "creatinine_units")
 
   # Nested settings.
-  grid <- arg_named(entries_of(lock, "SAP-020", "sap_020_args")[[1]], "grid")
+  grid <- arg_named(entries_of(lock, "sensitivity_grid", "sensitivity_grid_args")[[1]], "grid")
   expect_identical(
     grid$value,
     list(list(alpha = 0.05, trim = 0.01), list(alpha = 0.1, trim = 0.05))
   )
 
-  # AUD-003: the description cites SAP-012; no link pairs it with ckd.
-  unlinked <- entries_of(lock, "SAP-012", "ckd")[[1]]
+  # AUD-003: the description cites secondary_model; no link pairs it with ckd.
+  unlinked <- entries_of(lock, "secondary_model", "ckd")[[1]]
   expect_identical(
     unlinked[c("role", "call_status")],
     list(role = "description", call_status = "unlinked")
@@ -266,14 +266,14 @@ test_that("a global passed to a linked target is unresolved with its value (AUD-
   links <- rbind(
     decision_links(script = "_targets.R", repo = proj),
     data.frame(
-      decision_id = "SAP-012",
+      decision_id = "secondary_model",
       decision_status = "open",
       target = "ckd",
       role = "args"
     )
   )
   lock <- computation_lock(links, script = "_targets.R", repo = proj)
-  ckd <- entries_of(lock, "SAP-012", "ckd")
+  ckd <- entries_of(lock, "secondary_model", "ckd")
   expect_length(ckd, 1L)
   cutoff <- arg_named(ckd[[1]], "cutoff")
   expect_identical(
@@ -299,7 +299,7 @@ test_that("a global passed to a linked target is unresolved with its value (AUD-
   )
   expect_match(
     msg,
-    "SAP-012 / ckd / cutoff: changed: egfr_cutoff <- 60 (global) -> egfr_cutoff <- 15 (global)",
+    "secondary_model / ckd / cutoff: changed: egfr_cutoff <- 60 (global) -> egfr_cutoff <- 15 (global)",
     fixed = TRUE
   )
 })
@@ -404,9 +404,126 @@ test_that("a rule that does not exist, and a description cite, are coverage item
   expect_identical(reasons, "rule creatinine_units is not a project function")
   table <- lock_review_table(lock)
   expect_true(any(
-    grepl("| SAP-012 | ckd | _targets.R:", table, fixed = TRUE) &
+    grepl("| secondary_model | ckd | _targets.R:", table, fixed = TRUE) &
       grepl("unlinked", table)
   ))
+})
+
+test_that("a decision: citation is parsed to the end of the line or sentence", {
+  expect_identical(.cited_labels("decision: creatinine_units"), "creatinine_units")
+  expect_identical(
+    .cited_labels("Clean labs. Decision: creatinine_units, one_row_per_patient. More prose"),
+    c("creatinine_units", "one_row_per_patient")
+  )
+  expect_identical(
+    .cited_labels("DECISION:a_b,c_d and then words, e_f"),
+    c("a_b", "c_d")
+  )
+  expect_identical(
+    .cited_labels("decision: a_b\ndecision: c_d, a_b"),
+    c("a_b", "c_d")
+  )
+  # A malformed label is still read, so it is reported rather than skipped.
+  expect_identical(.cited_labels("decision: SAP-012"), "SAP-012")
+  # No marker, no citation.
+  for (desc in c(
+    "creatinine_units",
+    "SAP-012",
+    "uses creatinine_units",
+    "indecision: creatinine_units",
+    "decision creatinine_units",
+    "",
+    NA_character_
+  )) {
+    expect_identical(.cited_labels(desc), character(0), info = desc)
+  }
+})
+
+description_lock <- function(ckd_description, links = NULL, env = parent.frame()) {
+  proj <- doc_lock_fixture(env)
+  writeLines(
+    doc_lock_script(ckd_description = ckd_description),
+    file.path(proj, "_targets.R")
+  )
+  doc_lock_commit(proj)
+  if (is.function(links)) {
+    links <- links(proj)
+  }
+  computation_lock(links, script = "_targets.R", repo = proj)
+}
+
+described <- function(lock, target) {
+  Filter(
+    function(e) identical(e$role, "description") && identical(e$target, target),
+    lock$entries
+  )
+}
+
+test_that("a cited label that no chunk has is unlinked (AUD-003)", {
+  skip_doc_lock()
+  lock <- description_lock("decision: no_such_label")
+  e <- described(lock, "ckd")
+  expect_length(e, 1L)
+  expect_identical(
+    e[[1]][c("decision_id", "call_status", "reason")],
+    list(
+      decision_id = "no_such_label",
+      call_status = "unlinked",
+      reason = "the target's description cites it; the label matches no decision chunk"
+    )
+  )
+  expect_null(e[[1]]$decision_status)
+  expect_null(e[[1]]$document)
+})
+
+test_that("a cited label with no link to the target is unlinked; with one it is clean", {
+  skip_doc_lock()
+  lock <- description_lock("decision: creatinine_units")
+  e <- described(lock, "ckd")
+  expect_length(e, 1L)
+  expect_identical(
+    e[[1]][c("decision_id", "decision_status", "call_status", "reason")],
+    list(
+      decision_id = "creatinine_units",
+      decision_status = "decided",
+      call_status = "unlinked",
+      reason = "the target's description cites it; no link pairs them"
+    )
+  )
+  # creat_mgdl cites creatinine_units too, and the derived link pairs them.
+  expect_length(described(lock, "creat_mgdl"), 0L)
+
+  linked <- description_lock(
+    "decision: creatinine_units",
+    links = function(proj) {
+      rbind(
+        decision_links(script = "_targets.R", repo = proj),
+        data.frame(
+          decision_id = "creatinine_units",
+          decision_status = "decided",
+          target = "ckd",
+          role = "applies"
+        )
+      )
+    }
+  )
+  expect_length(described(linked, "ckd"), 0L)
+  expect_length(
+    Filter(function(e) identical(e$call_status, "unlinked"), linked$entries),
+    0L
+  )
+})
+
+test_that("a description naming a label without the marker cites nothing", {
+  skip_doc_lock()
+  lock <- description_lock(
+    "Flags CKD after creatinine_units; see secondary_model and SAP-012"
+  )
+  expect_length(described(lock, "ckd"), 0L)
+  expect_length(
+    Filter(function(e) identical(e$call_status, "unlinked"), lock$entries),
+    0L
+  )
 })
 
 test_that("schema 2 regenerates to identical bytes", {
@@ -493,10 +610,10 @@ test_that("dynamic branching over a nested settings grid stays visible to the lo
   expect_length(meta$children[[1]], 2L)
 
   lock <- computation_lock(script = "_targets.R", repo = proj)
-  applies <- entries_of(lock, "SAP-020", "grid_fits")[[1]]
+  applies <- entries_of(lock, "sensitivity_grid", "grid_fits")[[1]]
   expect_identical(applies$role, "applies")
-  expect_identical(arg_named(applies, "settings")$resolved_by, "SAP-020")
-  expect_length(entries_of(lock, "SAP-020", role = "coverage"), 0L)
+  expect_identical(arg_named(applies, "settings")$resolved_by, "sensitivity_grid")
+  expect_length(entries_of(lock, "sensitivity_grid", role = "coverage"), 0L)
 
   sap <- file.path(proj, "docs", "sap", "sap.qmd")
   msg <- lock_change(proj, function() {
@@ -506,7 +623,7 @@ test_that("dynamic branching over a nested settings grid stays visible to the lo
       "list(alpha = 0.06, trim = 0.01)"
     )
   })
-  expect_match(msg, "SAP-020 / sap_020_args / grid: changed:", fixed = TRUE)
+  expect_match(msg, "sensitivity_grid / sensitivity_grid_args / grid: changed:", fixed = TRUE)
   expect_match(msg, "\"alpha\":0.05", fixed = TRUE)
   expect_match(msg, "\"alpha\":0.06", fixed = TRUE)
 })
@@ -682,22 +799,22 @@ test_that("unprefixed calls are listed: per function, and unresolved in a comman
   )
   edit_file(
     file.path(proj, "_targets.R"),
-    "tar_target(fit, fit_primary(ckd, settings = sap_007_args))",
-    "tar_target(fit, fit_primary(head(ckd), settings = sap_007_args))"
+    "tar_target(fit, fit_primary(ckd, settings = primary_model_args))",
+    "tar_target(fit, fit_primary(head(ckd), settings = primary_model_args))"
   )
   edit_file(
     file.path(proj, "_targets.R"),
-    "tar_target(sap_007_args, dctools::decision_args(sap, \"SAP-007\"))",
-    "tar_target(sap_007_args, decision_args(sap, \"SAP-007\"))"
+    "tar_target(primary_model_args, dctools::decision_args(sap, \"primary_model\"))",
+    "tar_target(primary_model_args, decision_args(sap, \"primary_model\"))"
   )
   doc_lock_commit(proj)
   lock <- computation_lock(script = "_targets.R", repo = proj)
   rule <- entries_of(lock, "creatinine_units", "creat_mgdl")[[1]]$functions[[1]]
   expect_identical(unclass(rule$unnamespaced), "filter")
-  fit <- entries_of(lock, "SAP-007", "fit")[[1]]
+  fit <- entries_of(lock, "primary_model", "fit")[[1]]
   bad <- Filter(function(a) identical(a$reason, "unnamespaced"), fit$arguments)
   expect_identical(vapply(bad, `[[`, "", "name"), "head()")
-  args <- entries_of(lock, "SAP-007", "sap_007_args")[[1]]
+  args <- entries_of(lock, "primary_model", "primary_model_args")[[1]]
   expect_identical(
     vapply(
       Filter(function(a) identical(a$reason, "unnamespaced"), args$arguments),
@@ -782,7 +899,7 @@ test_that("the review table groups by document and shows hashes, coverage and re
     "| egfr_plausible | - | unknown | rule check_egfr is not a project function |  | no_target |  |"
   ))
   expect_true(any(grepl(
-    "^\\| SAP-012 \\| ckd \\| _targets.R:[0-9]+ \\| the target's description cites it; no link pairs them \\|  \\| unlinked \\|  \\|$",
+    "^\\| secondary_model \\| ckd \\| _targets.R:[0-9]+ \\| the target's description cites it; no link pairs them \\|  \\| unlinked \\|  \\|$",
     table
   )))
   req <- which(table == "## Requirements (contracts/requirements.yml)")

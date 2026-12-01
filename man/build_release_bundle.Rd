@@ -62,14 +62,19 @@ this version,
 
 \strong{The unresolved items} are read from the decision documents (see
 \code{\link[=read_open_items]{read_open_items()}}): every decision or check chunk that is not
-\code{decided}, and every item of a \code{kind: open} chunk.
+\code{decided}, and every \code{kind: open} chunk, each keyed by its chunk label.
 
 \strong{The checklist} lists each check with its requirement and outcome, the
 unresolved items, the blockers and the changes since the plan, and
 proposes no acceptances. Waivable blockers: a required check that did not
-pass; an item relevant to the release that is not resolved; each of the
-lock's coverage items (\code{no_target} and \code{unlinked} entries); no \verb{plan-v*}
-tag that is an ancestor of A; and each change to the builder's tests
+pass; each item that is not resolved (\verb{item:<label>}: a \code{kind: open}
+chunk still \code{unresolved} or an \code{accepted_limitation}, which only an
+\verb{accept:} entry in the release approval clears, and every decision or
+check chunk that is not \code{decided}); each of the lock's coverage items
+(\code{no_target} and \code{unlinked} entries, including a description citing a
+label no chunk has) and each value it lists as read from the config
+(\code{lock:config:...}); no \verb{plan-v*} tag that is an ancestor of A; and each
+change to the builder's tests
 since the latest \verb{plan-v*} tag (a \code{test_that()} block removed or
 modified, with fewer expectations or an added skip noted, or a
 file-level skip added). Nonwaivable: missing or invalid requirements, an
@@ -80,7 +85,8 @@ checks (audit C5 or C10) and a missing deliverable.
 \strong{The changes since the plan} compare A with the latest \verb{plan-v*} tag:
 the files changed, grouped by top-level directory, with line counts only;
 the lock's changes against the lock at the tag; and the test changes
-above.
+above. With no \verb{plan-v*} tag the section says there is no \verb{plan-v*}
+baseline.
 
 \strong{The manifest} lists the release and run IDs, the analysis commit A,
 the digests of the requirements and of each decision document (as git

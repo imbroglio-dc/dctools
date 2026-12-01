@@ -264,7 +264,7 @@
   if (identical(kind, "open")) {
     return(list(
       class = "dctools_decision_options_error",
-      problem = "a kind: open chunk holds open items, not settings"
+      problem = "a kind: open chunk holds an open item, not settings"
     ))
   }
   status <- chunk$options$status
@@ -835,7 +835,7 @@ decision_summary <- function(documents, repo = ".") {
   index <- .decision_chunk_index(documents, repo)
   items <- list()
   problems <- character(0)
-  item <- function(id, chunk, source, title, owner, disposition, relevant) {
+  item <- function(id, chunk, source, title, owner, disposition) {
     data.frame(
       id = id,
       document = chunk$document,
@@ -844,7 +844,6 @@ decision_summary <- function(documents, repo = ".") {
       title = title,
       owner = owner,
       disposition = disposition,
-      relevant_to_release = relevant,
       stringsAsFactors = FALSE
     )
   }
@@ -868,8 +867,7 @@ decision_summary <- function(documents, repo = ".") {
             if (is.na(status)) "without a status" else status
           ),
           .option_or_na(chunk$options, "authority"),
-          "unresolved",
-          TRUE
+          "unresolved"
         )
       }
       next
@@ -882,78 +880,58 @@ decision_summary <- function(documents, repo = ".") {
       problems <- c(problems, paste0(where, ": ", body$error))
       next
     }
-    entries <- body$value
-    if (!is.null(names(entries))) {
+    # One open item per chunk (decided 2026-12-01): the body is one named
+    # list(question =, owner =, disposition =) and the item's ID is the
+    # chunk label.
+    e <- body$value
+    if (length(e) && is.null(names(e))) {
       problems <- c(
         problems,
         paste0(
           where,
-          ": the body must be an unnamed list of list(question =, owner =, disposition =)"
+          ": one open item per chunk; split it into chunks with their own labels"
         )
       )
       next
     }
-    for (i in seq_along(entries)) {
-      e <- entries[[i]]
-      id <- paste0(chunk$label, "-", i)
-      bad <- character(0)
-      if (!is.list(e) || is.null(names(e))) {
-        problems <- c(
-          problems,
-          paste0(where, " item ", i, ": not a named list")
-        )
-        next
-      }
-      for (f in c("question", "owner")) {
-        if (
-          !(is.character(e[[f]]) &&
-            length(e[[f]]) == 1L &&
-            !is.na(e[[f]]) &&
-            nzchar(e[[f]]))
-        ) {
-          bad <- c(bad, paste0(f, " is required"))
-        }
-      }
+    bad <- character(0)
+    for (f in c("question", "owner")) {
       if (
-        !isTRUE(e$disposition %in% .dispositions) || length(e$disposition) != 1L
+        !(is.character(e[[f]]) &&
+          length(e[[f]]) == 1L &&
+          !is.na(e[[f]]) &&
+          nzchar(e[[f]]))
       ) {
-        bad <- c(
-          bad,
-          "disposition must be unresolved, resolved or accepted_limitation"
-        )
+        bad <- c(bad, paste0(f, " is required"))
       }
-      relevant <- if (is.null(e$relevant_to_release)) {
-        TRUE
-      } else {
-        e$relevant_to_release
-      }
-      if (!is.logical(relevant) || length(relevant) != 1L || is.na(relevant)) {
-        bad <- c(bad, "relevant_to_release must be TRUE or FALSE")
-      }
-      unknown <- setdiff(names(e), c(.open_item_fields, "relevant_to_release"))
-      if (length(unknown)) {
-        bad <- c(
-          bad,
-          paste0("unknown fields: ", paste(unknown, collapse = ", "))
-        )
-      }
-      if (length(bad)) {
-        problems <- c(
-          problems,
-          paste0(where, " item ", i, ": ", paste(bad, collapse = "; "))
-        )
-        next
-      }
-      items[[length(items) + 1L]] <- item(
-        id,
-        chunk,
-        "open",
-        e$question,
-        e$owner,
-        e$disposition,
-        relevant
+    }
+    if (
+      !isTRUE(e$disposition %in% .dispositions) || length(e$disposition) != 1L
+    ) {
+      bad <- c(
+        bad,
+        "disposition must be unresolved, resolved or accepted_limitation"
       )
     }
+    unknown <- setdiff(names(e), .open_item_fields)
+    if (length(unknown)) {
+      bad <- c(
+        bad,
+        paste0("unknown fields: ", paste(unknown, collapse = ", "))
+      )
+    }
+    if (length(bad)) {
+      problems <- c(problems, paste0(where, ": ", paste(bad, collapse = "; ")))
+      next
+    }
+    items[[length(items) + 1L]] <- item(
+      chunk$label,
+      chunk,
+      "open",
+      e$question,
+      e$owner,
+      e$disposition
+    )
   }
   out <- if (length(items)) {
     do.call(rbind, items)
@@ -966,7 +944,6 @@ decision_summary <- function(documents, repo = ".") {
       title = character(0),
       owner = character(0),
       disposition = character(0),
-      relevant_to_release = logical(0),
       stringsAsFactors = FALSE
     )
   }
@@ -982,31 +959,31 @@ decision_summary <- function(documents, repo = ".") {
 #' * every decision or check chunk whose `status` is not `decided` is one
 #'   item, with id the chunk label, owner its `authority` (`NA` when absent)
 #'   and disposition `unresolved`;
-#' * every `kind: open` chunk holds one or more items: its body is one
-#'   assignment of an unnamed literal list of
+#' * every `kind: open` chunk is one item, with id the chunk label: its body
+#'   is one assignment of a named literal list
 #'   `list(question =, owner =, disposition =)`, with disposition
-#'   `"unresolved"`, `"resolved"` or `"accepted_limitation"` and an optional
-#'   `relevant_to_release` (default `TRUE`); item `i` of chunk `<label>` has
-#'   id `<label>-<i>`.
+#'   `"unresolved"`, `"resolved"` or `"accepted_limitation"`, and no other
+#'   fields. A body that is an unnamed list of several items is a problem:
+#'   one open item per chunk, so split it into chunks with their own labels.
 #'
 #' It cannot discover an item nobody wrote down.
 #'
 #' @param documents Decision documents, relative to `repo`; by default the
 #'   `decision_documents` declared in `contracts/requirements.yml`.
 #' @param repo The project root.
-#' @return A data frame with columns `id`, `document`, `line`, `source`
-#'   (`"decision"`, `"check"` or `"open"`), `title`, `owner`, `disposition`
-#'   and `relevant_to_release`. An unreadable open chunk or item is an error
-#'   of class `dctools_decision_body_error` listing each problem.
+#' @return A data frame with columns `id` (the chunk label), `document`,
+#'   `line`, `source` (`"decision"`, `"check"` or `"open"`), `title`,
+#'   `owner` and `disposition`. An unreadable open chunk is an error of class
+#'   `dctools_decision_body_error` listing each problem.
 #' @examples
 #' doc <- tempfile(fileext = ".qmd")
 #' writeLines(c(
 #'   "```{r}",
-#'   "#| label: open-items",
+#'   "#| label: data_agreement_amendment",
 #'   "#| kind: open",
-#'   "open_items <- list(",
-#'   "  list(question = 'Amend the data agreement?', owner = 'PI',",
-#'   "       disposition = 'unresolved')",
+#'   "data_agreement_amendment <- list(",
+#'   "  question = 'Amend the data agreement?', owner = 'PI',",
+#'   "  disposition = 'unresolved'",
 #'   ")",
 #'   "```"
 #' ), doc)

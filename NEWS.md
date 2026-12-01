@@ -1,3 +1,45 @@
+# dctools 0.2.1
+
+* **Decided settings: the owner's decisions of 2026-12-01** (decided-settings
+  design, sections 3.2, 3.5, 3.7 and 7; computation-lock spec section 9;
+  release-kit spec sections 1 and 3). 0.2.0 was built before them.
+  * **Breaking: the config is retired as a settings channel.** In
+    `computation_lock()`, `config$a$b` and `config[["a"]][["b"]]` are
+    `unresolved` with `reason: "config"`, `config_key`, and the `value`
+    when the key is present in the declared config file (previously status
+    `config`, accepted). The reasons `"no config file declared"` and
+    `"config key not found"` are gone: both are `config`, without a
+    `value`. The review table shows the value
+    (`config$window$days = 28 (config)`), so an edited config value
+    changes the lock. `build_release_bundle()` lists each one as a
+    waivable blocker, `lock:config:<decision>/<target>/<key>`. The lock
+    schema stays at 2; schema 1 locks with status `config` are still read.
+  * **Breaking: one open item per `kind: open` chunk.** Its body is one
+    named `list(question =, owner =, disposition =)` and its ID is the
+    chunk label (no longer `<label>-1`, `<label>-2`, ...). A body that is an
+    unnamed list of several items is a problem ("one open item per chunk;
+    split it into chunks with their own labels"), so `read_open_items()`
+    errors and the release inventory is `inventory:invalid`.
+    `relevant_to_release` is gone (an unknown field), and so is the
+    `relevant_to_release` column of `read_open_items()` and of the
+    checklist's unresolved items.
+  * **Breaking: every item not resolved blocks the release.**
+    `build_release_bundle()` gives a waivable `item:<label>` blocker for
+    each `kind: open` chunk that is `unresolved` or `accepted_limitation`
+    (cleared only by an `accept:` entry in the release approval) and for
+    every decision or check chunk that is not `decided`.
+  * **Breaking: decisions are cited with a marker.** A target description
+    cites decisions as `decision: <label>[, <label> ...]`; the marker is the
+    only citation form. A bare label, or an ID such as `SAP-012`, in a
+    description is no longer a citation. A cited label that no link pairs
+    with the target is `unlinked`, as before, and so is a cited label that
+    no decision chunk has (a citation to nothing, audit AUD-003), with the
+    reason "the label matches no decision chunk". Both are waivable
+    `lock:unlinked:...` blockers at release.
+  * With no `plan-v*` tag, the checklist's changes-since-the-plan section
+    says there is no `plan-v*` baseline.
+  * Test fixtures and examples use snake_case labels.
+
 # dctools 0.2.0
 
 * **Decided settings, part 4: release, ledger, runner and scaffold**

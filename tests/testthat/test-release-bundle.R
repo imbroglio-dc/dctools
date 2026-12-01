@@ -25,15 +25,15 @@ release_requirements <- function(...) {
 }
 
 # An open item, written as a kind: open chunk labelled `id` (its item id is
-# then `<id>-1`).
-release_item <- function(id, disposition = "unresolved", relevant = TRUE) {
+# the label).
+release_item <- function(id, disposition = "unresolved") {
   c(
     "```{r}",
     paste0("#| label: ", id),
     "#| kind: open",
     sprintf(
-      "%s <- list(list(question = 'Item %s', owner = 'owner-login', disposition = '%s', relevant_to_release = %s))",
-      gsub("-", "_", id), id, disposition, if (relevant) "TRUE" else "FALSE"
+      "%s <- list(question = 'Item %s', owner = 'owner-login', disposition = '%s')",
+      id, id, disposition
     ),
     "```",
     ""
@@ -193,25 +193,69 @@ test_that("a clean candidate gives passing receipts, no blockers and a manifest 
   expect_error(build_copy(proj), class = "dctools_release_exists_error")
 })
 
-test_that("a required check that did not pass and an open relevant item are waivable blockers", {
+test_that("a required check that did not pass and each item not resolved are waivable blockers", {
   skip_ledger_fixture()
   skip_if_not_installed("yaml")
   local_engine()
   proj <- release_fixture(
     items = list(
-      release_item("DATA-012"),
-      release_item("DATA-013", disposition = "accepted_limitation"),
-      release_item("DATA-014", disposition = "resolved"),
-      release_item("SAP-002", relevant = FALSE)
+      release_item("lab_unit_field"),
+      release_item("data_agreement_amendment", disposition = "accepted_limitation"),
+      release_item("keep_transfers", disposition = "resolved")
     ),
     known_test = "expect_equal(1 + 1, 3)"
   )
   build_copy(proj)
   blockers <- bundle_json(proj, "checklist.json")$blockers
   ids <- vapply(blockers, `[[`, "", "id")
-  expect_setequal(ids, c("check:known_answer_checked", "item:DATA-012-1", "item:DATA-013-1"))
+  expect_setequal(
+    ids,
+    c("check:known_answer_checked", "item:lab_unit_field", "item:data_agreement_amendment")
+  )
   expect_false(any(vapply(blockers, `[[`, logical(1), "nonwaivable")))
-  expect_length(bundle_json(proj, "checklist.json")$unresolved_items, 4L)
+  reasons <- stats::setNames(vapply(blockers, `[[`, "", "reason"), ids)
+  expect_identical(reasons[["item:lab_unit_field"]], "unresolved")
+  # An accepted limitation still blocks: only an accept: entry clears it.
+  expect_identical(
+    reasons[["item:data_agreement_amendment"]],
+    "accepted_limitation: cleared only by an accept: entry in the release approval"
+  )
+  items <- bundle_json(proj, "checklist.json")$unresolved_items
+  expect_identical(
+    vapply(items, `[[`, "", "id"),
+    c("lab_unit_field", "data_agreement_amendment", "keep_transfers")
+  )
+  expect_null(items[[1]]$relevant_to_release)
+})
+
+test_that("the checklist blocks on every item that is not resolved", {
+  item <- function(id, disposition, source = "open") {
+    list(id = id, title = id, owner = "PI", disposition = disposition,
+         source = source, location = "docs/sap/sap.qmd:1")
+  }
+  checklist <- .release_checklist(
+    receipts = list(),
+    requirements = list(data = list(), problems = character(0)),
+    unresolved = list(
+      items = list(
+        item("open_question", "unresolved"),
+        item("known_limitation", "accepted_limitation"),
+        item("settled_question", "resolved"),
+        item("primary_estimand", "unresolved", source = "decision")
+      ),
+      documents = "docs/sap/sap.qmd",
+      problems = character(0)
+    ),
+    audit = data.frame(check = character(0), status = character(0)),
+    deliverables_missing = character(0),
+    repo = withr::local_tempdir(),
+    plan_tag = "plan-v1"
+  )
+  expect_identical(
+    vapply(checklist$blockers, `[[`, "", "id"),
+    c("item:open_question", "item:known_limitation", "item:primary_estimand")
+  )
+  expect_false(any(vapply(checklist$blockers, `[[`, logical(1), "nonwaivable")))
 })
 
 test_that("a missing lock is a blocker only when the contract check is required", {
@@ -351,24 +395,24 @@ test_that("render_checked is retired: requirements that declare it are invalid",
 
 proposed_chunk <- c(
   "```{r}",
-  "#| label: SAP-003",
+  "#| label: primary_estimand",
   "#| status: proposed",
   "#| authority: PI",
   "#| rule: fit_primary",
-  "sap_003_args <- list(trim = 0.01)",
+  "primary_estimand_args <- list(trim = 0.01)",
   "```",
   ""
 )
 
 decided_unwired_chunk <- c(
   "```{r}",
-  "#| label: SAP-004",
+  "#| label: ps_trim_bounds",
   "#| status: decided",
   "#| decided-by: B. Owner",
   "#| decided-on: 2026-11-20",
   "#| authority: PI",
   "#| rule: fit_secondary",
-  "sap_004_args <- list(alpha = 0.05)",
+  "ps_trim_bounds_args <- list(alpha = 0.05)",
   "```",
   ""
 )
@@ -377,11 +421,11 @@ test_that("a proposed chunk and an open chunk at release are unresolved items", 
   skip_ledger_fixture()
   skip_if_not_installed("yaml")
   local_engine()
-  proj <- release_fixture(items = list(proposed_chunk, release_item("OPEN-1")))
+  proj <- release_fixture(items = list(proposed_chunk, release_item("pi_question")))
   build_copy(proj)
   checklist <- bundle_json(proj, "checklist.json")
   items <- checklist$unresolved_items
-  expect_identical(vapply(items, `[[`, "", "id"), c("SAP-003", "OPEN-1-1"))
+  expect_identical(vapply(items, `[[`, "", "id"), c("primary_estimand", "pi_question"))
   expect_identical(
     items[[1]][c("source", "owner", "disposition", "location")],
     list(
@@ -391,7 +435,7 @@ test_that("a proposed chunk and an open chunk at release are unresolved items", 
       location = "docs/sap/sap.qmd:3"
     )
   )
-  expect_setequal(blocker_ids(proj), c("item:SAP-003", "item:OPEN-1-1"))
+  expect_setequal(blocker_ids(proj), c("item:primary_estimand", "item:pi_question"))
   md <- readLines(file.path(
     proj,
     "evidence",
@@ -400,7 +444,7 @@ test_that("a proposed chunk and an open chunk at release are unresolved items", 
     "checklist.md"
   ))
   expect_true(
-    "| SAP-003 | docs/sap/sap.qmd:3 | decision SAP-003 is proposed | PI | unresolved | yes |" %in%
+    "| primary_estimand | docs/sap/sap.qmd:3 | decision primary_estimand is proposed | PI | unresolved |" %in%
       md
   )
 })
@@ -427,7 +471,7 @@ test_that("no plan-v* tag is a waivable blocker", {
     "checklist.md"
   ))
   expect_true(
-    "No plan-v* tag is an ancestor of A; there is nothing to compare." %in% md
+    "No plan-v* baseline: no plan-v* tag is an ancestor of A, so there is nothing to compare." %in% md
   )
 })
 
@@ -441,7 +485,7 @@ test_that("the lock's coverage items are waivable blockers", {
   coverage <- Filter(function(b) startsWith(b$id, "lock:"), blockers)
   expect_identical(
     vapply(coverage, `[[`, "", "id"),
-    c("lock:no_target:SAP-004", "lock:no_target:SAP-004#2")
+    c("lock:no_target:ps_trim_bounds", "lock:no_target:ps_trim_bounds#2")
   )
   expect_identical(
     vapply(coverage, `[[`, "", "reason"),
@@ -451,6 +495,50 @@ test_that("the lock's coverage items are waivable blockers", {
     )
   )
   expect_false(any(vapply(coverage, `[[`, logical(1), "nonwaivable")))
+})
+
+test_that("config values and citations to nothing in the lock are waivable blockers", {
+  lock <- list(entries = list(
+    list(
+      decision_id = "cohort_inclusion",
+      target = "cohort",
+      role = "args",
+      call_status = "supported",
+      arguments = list(
+        list(name = "min_age", expression = "18", status = "literal", value = 18),
+        list(
+          name = "window_days",
+          expression = "config$window$days",
+          status = "unresolved",
+          reason = "config",
+          config_key = "window.days",
+          value = 28L
+        ),
+        list(name = "cut", expression = "egfr_cutoff", status = "unresolved", reason = "global")
+      )
+    ),
+    list(
+      decision_id = "no_such_label",
+      target = "ckd",
+      role = "description",
+      call_status = "unlinked",
+      reason = "the target's description cites it; the label matches no decision chunk",
+      arguments = list()
+    )
+  ))
+  blockers <- .lock_coverage_blockers(lock)
+  expect_identical(
+    vapply(blockers, `[[`, "", "id"),
+    c("lock:config:cohort_inclusion/cohort/window.days", "lock:unlinked:no_such_label/ckd")
+  )
+  expect_identical(
+    vapply(blockers, `[[`, "", "reason"),
+    c(
+      "lock: config$window$days reads the config, which is not a settings channel",
+      "lock coverage: the target's description cites it; the label matches no decision chunk"
+    )
+  )
+  expect_false(any(vapply(blockers, `[[`, logical(1), "nonwaivable")))
 })
 
 test_that("an unreadable inventory is nonwaivable", {
