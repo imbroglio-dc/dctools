@@ -256,12 +256,8 @@ test_that("schema 2 resolves decision chunks and derives links and coverage", {
     )
   )
   expect_length(entries_of(lock, "creatinine_units", role = "coverage"), 0L)
-  # Not decided: no coverage entry, but the decision is listed with no target.
-  expect_length(entries_of(lock, "exclude_dialysis", role = "coverage"), 0L)
-  expect_identical(
-    entries_of(lock, "exclude_dialysis")[[1]]$call_status,
-    "no_target"
-  )
+  # Not decided: an open item, not a missing target, so not in the lock.
+  expect_length(entries_of(lock, "exclude_dialysis"), 0L)
 })
 
 test_that("a global passed to a linked target is unresolved with its value (AUD-002)", {

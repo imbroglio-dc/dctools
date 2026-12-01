@@ -603,8 +603,9 @@ decision_args <- function(document, key) {
 # The derived links from chunks and manifest commands: a target whose command
 # is decision_args(<document>, "<key>") is the args target of that key (role
 # "args"); a target whose top-level call passes an args target as an
-# argument applies it (role "applies"). A decision, check or counts chunk
-# with no args target has a row with target NA.
+# argument applies it (role "applies"). A decided decision or check chunk
+# with no args target has a row with target NA (a chunk not yet decided is
+# an open item, not a missing target).
 .derive_links <- function(index, commands) {
   args_of <- list()
   for (target in names(commands)) {
@@ -650,7 +651,8 @@ decision_args <- function(document, key) {
   }
   for (key in names(index)) {
     if (
-      isTRUE(index[[key]]$kind %in% c("decision", "check", "counts")) &&
+      isTRUE(index[[key]]$kind %in% c("decision", "check")) &&
+        identical(index[[key]]$options$status, "decided") &&
         !key %in% unlist(args_of)
     ) {
       add(key, NA_character_, "args")
@@ -687,8 +689,10 @@ decision_args <- function(document, key) {
 #' or a file target holding one, is that decision's args target (role
 #' `"args"`). A target whose top-level call passes an args target as an
 #' argument, by position or by name, applies it (role `"applies"`). A
-#' decision, check or counts chunk with no args target has one row with
-#' `target = NA`. Commands come from `targets::tar_manifest()`; the documents
+#' decided decision or check chunk with no args target has one row with
+#' `target = NA`, so the run audit's decision check fails until it is wired;
+#' a chunk not yet decided is an open item ([read_open_items()]), not a
+#' missing target. Commands come from `targets::tar_manifest()`; the documents
 #' are parsed, never run.
 #'
 #' @param documents Decision documents, relative to `repo`; by default the

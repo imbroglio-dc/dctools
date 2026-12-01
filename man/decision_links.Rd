@@ -32,8 +32,10 @@ of hand-written. A target whose command is \verb{decision_args(<document>, "<key
 or a file target holding one, is that decision's args target (role
 \code{"args"}). A target whose top-level call passes an args target as an
 argument, by position or by name, applies it (role \code{"applies"}). A
-decision, check or counts chunk with no args target has one row with
-\code{target = NA}. Commands come from \code{targets::tar_manifest()}; the documents
+decided decision or check chunk with no args target has one row with
+\code{target = NA}, so the run audit's decision check fails until it is wired;
+a chunk not yet decided is an open item (\code{\link[=read_open_items]{read_open_items()}}), not a
+missing target. Commands come from \code{targets::tar_manifest()}; the documents
 are parsed, never run.
 }
 \examples{

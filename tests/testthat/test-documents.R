@@ -497,14 +497,12 @@ test_that("decision_links() derives args and applies links from the commands", {
     c(
       "SAP-007 decided fit applies",
       "SAP-007 decided sap_007_args args",
-      "SAP-012 open NA args",
       "clinical_expected_counts decided clinical_clean applies",
       "clinical_expected_counts decided clinical_expected_counts args",
       "creatinine_units decided clinical_clean applies",
       "creatinine_units decided creat_only applies",
       "creatinine_units decided creatinine_units_args args",
       "egfr_plausible decided NA args",
-      "exclude_dialysis proposed NA args",
       "one_row_per_patient decided clinical_clean applies",
       "one_row_per_patient decided one_row_per_patient_args args"
     )
