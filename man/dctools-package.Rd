@@ -20,5 +20,10 @@ Useful links:
 \author{
 \strong{Maintainer}: David Chen \email{david.chen1089@gmail.com} (\href{https://orcid.org/0000-0002-9413-8152}{ORCID})
 
+Authors:
+\itemize{
+  \item David Chen \email{david.chen1089@gmail.com} (\href{https://orcid.org/0000-0002-9413-8152}{ORCID})
+}
+
 }
 \keyword{internal}
