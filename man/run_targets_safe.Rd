@@ -44,7 +44,9 @@ the current time.}
 
 \item{ledger}{\code{NULL}, or a named list turning on the run ledger and audit
 (see \code{\link[=write_run_ledger]{write_run_ledger()}} and \code{\link[=audit_run]{audit_run()}}): \code{dir} (default
-\code{"docs/runs"}), \code{reportable}, \code{links}, \code{extra_inputs}, \code{documents},
+\code{"docs/runs"}), \code{reportable}, \code{links} (default: derived by
+\code{\link[=decision_links]{decision_links()}}), \code{extra_inputs}, \code{documents} (default: the
+\code{decision_documents} declared in \code{contracts/requirements.yml}),
 \code{records}, \code{input_dirs} and \code{env_packages}. The declared inputs, the
 literal paths of file targets and the files under \code{input_dirs} are
 hashed before the pipeline runs, for the ledger's input stability
