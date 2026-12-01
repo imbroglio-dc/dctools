@@ -48,8 +48,11 @@ manifest's files, each with its recorded SHA-256 (read from git, byte
 for byte).
 \item \strong{V2 Evidence only since A}: the manifest's analysis commit A is an
 ancestor of E, nothing between them is a merge, every change from A to
-E lies under the bundle directory, and the requirements and inventory at
-A have the digests the manifest records.
+E lies under the bundle directory, and the requirements and the
+decision documents at A have the digests the manifest records (a
+schema 1 manifest: the requirements and \code{records/unresolved.yml}); the
+manifest hashes exactly the decision documents the requirements at A
+declare.
 \item \strong{V3 Approval binds E}: the latest decisive review (approved, changes
 requested or dismissed) by the \code{release_approver} named in the
 requirements at A is an approval of E's commit, and its

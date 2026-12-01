@@ -19,32 +19,68 @@ release_requirements <- function(...) {
     checks = Filter(Negate(is.null), checks),
     not_applicable_reasons = list(diagnostics_checked = "No model is fitted."),
     known_answer_tests = list("tests/known"),
-    deliverables = list("output/flow.html")
+    deliverables = list("output/flow.html"),
+    decision_documents = list("docs/sap/sap.qmd")
   )
 }
 
+# An open item, written as a kind: open chunk labelled `id` (its item id is
+# then `<id>-1`).
 release_item <- function(id, disposition = "unresolved", relevant = TRUE) {
-  list(id = id, title = paste("Item", id), owner = "owner-login",
-       disposition = disposition, relevant_to_release = relevant)
+  c(
+    "```{r}",
+    paste0("#| label: ", id),
+    "#| kind: open",
+    sprintf(
+      "%s <- list(list(question = 'Item %s', owner = 'owner-login', disposition = '%s', relevant_to_release = %s))",
+      gsub("-", "_", id), id, disposition, if (relevant) "TRUE" else "FALSE"
+    ),
+    "```",
+    ""
+  )
+}
+
+write_sap <- function(proj, chunks = list()) {
+  dir.create(file.path(proj, "docs", "sap"), recursive = TRUE, showWarnings = FALSE)
+  writeLines(c("# Plan (synthetic)", "", unlist(chunks)), file.path(proj, "docs", "sap", "sap.qmd"))
+}
+
+commit_all <- function(proj, message) {
+  system2("git", c("-C", proj, "add", "-A", "--", "contracts", "docs", "tests", "R"), stdout = TRUE, stderr = TRUE)
+  system2("git", c("-C", proj, "commit", "-q", "-m", shQuote(message)), stdout = TRUE, stderr = TRUE)
 }
 
 # Commits the release inputs as A and reruns the pipeline from A, as a
 # release candidate run would (the engine is mocked by the caller).
+# `before_plan(proj)` edits the inputs before they are committed; with
+# `plan = TRUE` they are tagged plan-v1, and `after_plan(proj)` then edits
+# them before A is committed.
 release_fixture <- function(requirements = release_requirements(), items = list(),
-                            known_test = "expect_true(TRUE)", lock = TRUE, env = parent.frame()) {
+                            known_test = "expect_true(TRUE)", lock = TRUE, plan = TRUE,
+                            before_plan = NULL, after_plan = NULL, env = parent.frame()) {
   proj <- copy_fixture(env = env)
   dir.create(file.path(proj, "contracts"))
-  dir.create(file.path(proj, "records"))
   dir.create(file.path(proj, "tests", "known"), recursive = TRUE)
   yaml::write_yaml(requirements, file.path(proj, "contracts", "requirements.yml"))
-  yaml::write_yaml(list(unresolved_schema_version = 1L, items = items), file.path(proj, "records", "unresolved.yml"))
+  write_sap(proj, items)
   writeLines(sprintf("test_that('known answer', { %s })", known_test), file.path(proj, "tests", "known", "test-known.R"))
+  if (!is.null(before_plan)) {
+    before_plan(proj)
+  }
   if (lock) {
     write_computation_lock(fixture_links(), script = "_targets.R", repo = proj)
   }
-  git <- function(...) system2("git", c("-C", proj, ...), stdout = TRUE, stderr = TRUE)
-  git("add", "-A", "--", "contracts", "records", "tests")
-  git("commit", "-q", "-m", "release-inputs")
+  commit_all(proj, "release-inputs")
+  if (plan) {
+    system2("git", c("-C", proj, "tag", "plan-v1"), stdout = TRUE, stderr = TRUE)
+  }
+  if (!is.null(after_plan)) {
+    after_plan(proj)
+    if (lock) {
+      write_computation_lock(fixture_links(), script = "_targets.R", repo = proj)
+    }
+    commit_all(proj, "after the plan")
+  }
   # The release candidate run, from A with a fresh store (architecture 10.1):
   # every target is rebuilt, the record's stamp names A, and the ledger is
   # written afresh.
@@ -141,6 +177,13 @@ test_that("a clean candidate gives passing receipts, no blockers and a manifest 
   blob <- tempfile()
   system2("git", c("-C", shQuote(proj), "cat-file", "blob", "HEAD:contracts/requirements.yml"), stdout = blob)
   expect_identical(manifest$requirements_sha256, digest::digest(file = blob, algo = "sha256"))
+  expect_identical(manifest$manifest_schema_version, 2L)
+  expect_identical(manifest$documents[[1]]$path, "docs/sap/sap.qmd")
+  expect_null(manifest$unresolved_sha256)
+  checklist <- bundle_json(proj, "checklist.json")
+  expect_identical(checklist$checklist_schema_version, 2L)
+  expect_identical(checklist$information$plan_tag, "plan-v1")
+  expect_length(checklist$changes_since_plan$files, 0L)
   expect_identical(manifest$analysis_commit, system2("git", c("-C", proj, "rev-parse", "HEAD"), stdout = TRUE))
   expect_identical(out$manifest_sha256, digest::digest(file = file.path(dir, "manifest.json"), algo = "sha256"))
   manifest_text <- paste(readLines(file.path(dir, "manifest.json")), collapse = "\n")
@@ -166,7 +209,7 @@ test_that("a required check that did not pass and an open relevant item are waiv
   build_copy(proj)
   blockers <- bundle_json(proj, "checklist.json")$blockers
   ids <- vapply(blockers, `[[`, "", "id")
-  expect_setequal(ids, c("check:known_answer_checked", "item:DATA-012", "item:DATA-013"))
+  expect_setequal(ids, c("check:known_answer_checked", "item:DATA-012-1", "item:DATA-013-1"))
   expect_false(any(vapply(blockers, `[[`, logical(1), "nonwaivable")))
   expect_length(bundle_json(proj, "checklist.json")$unresolved_items, 4L)
 })
@@ -303,4 +346,243 @@ test_that("render_checked is retired: requirements that declare it are invalid",
   expect_identical(res$problems, "unknown checks: render_checked")
   yaml::write_yaml(release_requirements(), file.path(repo, "contracts", "requirements.yml"))
   expect_identical(.read_requirements("contracts/requirements.yml", repo)$problems, character(0))
+})
+# Decided settings, release side (design 3.7, 3.8, 4.1) ------------------------------
+
+proposed_chunk <- c(
+  "```{r}",
+  "#| label: SAP-003",
+  "#| status: proposed",
+  "#| authority: PI",
+  "#| rule: fit_primary",
+  "sap_003_args <- list(trim = 0.01)",
+  "```",
+  ""
+)
+
+decided_unwired_chunk <- c(
+  "```{r}",
+  "#| label: SAP-004",
+  "#| status: decided",
+  "#| decided-by: B. Owner",
+  "#| decided-on: 2026-11-20",
+  "#| authority: PI",
+  "#| rule: fit_secondary",
+  "sap_004_args <- list(alpha = 0.05)",
+  "```",
+  ""
+)
+
+test_that("a proposed chunk and an open chunk at release are unresolved items", {
+  skip_ledger_fixture()
+  skip_if_not_installed("yaml")
+  local_engine()
+  proj <- release_fixture(items = list(proposed_chunk, release_item("OPEN-1")))
+  build_copy(proj)
+  checklist <- bundle_json(proj, "checklist.json")
+  items <- checklist$unresolved_items
+  expect_identical(vapply(items, `[[`, "", "id"), c("SAP-003", "OPEN-1-1"))
+  expect_identical(
+    items[[1]][c("source", "owner", "disposition", "location")],
+    list(
+      source = "decision",
+      owner = "PI",
+      disposition = "unresolved",
+      location = "docs/sap/sap.qmd:3"
+    )
+  )
+  expect_setequal(blocker_ids(proj), c("item:SAP-003", "item:OPEN-1-1"))
+  md <- readLines(file.path(
+    proj,
+    "evidence",
+    "releases",
+    "rel-20261105-abcdef",
+    "checklist.md"
+  ))
+  expect_true(
+    "| SAP-003 | docs/sap/sap.qmd:3 | decision SAP-003 is proposed | PI | unresolved | yes |" %in%
+      md
+  )
+})
+
+test_that("no plan-v* tag is a waivable blocker", {
+  skip_ledger_fixture()
+  skip_if_not_installed("yaml")
+  local_engine()
+  proj <- release_fixture(plan = FALSE)
+  build_copy(proj)
+  checklist <- bundle_json(proj, "checklist.json")
+  plan <- Filter(
+    function(b) identical(b$id, "plan:missing"),
+    checklist$blockers
+  )
+  expect_length(plan, 1L)
+  expect_false(plan[[1]]$nonwaivable)
+  expect_null(checklist$changes_since_plan)
+  md <- readLines(file.path(
+    proj,
+    "evidence",
+    "releases",
+    "rel-20261105-abcdef",
+    "checklist.md"
+  ))
+  expect_true(
+    "No plan-v* tag is an ancestor of A; there is nothing to compare." %in% md
+  )
+})
+
+test_that("the lock's coverage items are waivable blockers", {
+  skip_ledger_fixture()
+  skip_if_not_installed("yaml")
+  local_engine()
+  proj <- release_fixture(items = list(decided_unwired_chunk))
+  build_copy(proj)
+  blockers <- bundle_json(proj, "checklist.json")$blockers
+  coverage <- Filter(function(b) startsWith(b$id, "lock:"), blockers)
+  expect_identical(
+    vapply(coverage, `[[`, "", "id"),
+    c("lock:no_target:SAP-004", "lock:no_target:SAP-004#2")
+  )
+  expect_identical(
+    vapply(coverage, `[[`, "", "reason"),
+    c(
+      "lock coverage: no args target",
+      "lock coverage: rule fit_secondary is not a project function"
+    )
+  )
+  expect_false(any(vapply(coverage, `[[`, logical(1), "nonwaivable")))
+})
+
+test_that("an unreadable inventory is nonwaivable", {
+  skip_ledger_fixture()
+  skip_if_not_installed("yaml")
+  local_engine()
+  reqs <- release_requirements()
+  reqs$decision_documents <- NULL
+  proj <- release_fixture(requirements = reqs, lock = FALSE)
+  build_copy(proj, lock = FALSE)
+  blockers <- bundle_json(proj, "checklist.json")$blockers
+  invalid <- Filter(function(b) identical(b$id, "inventory:invalid"), blockers)
+  expect_length(invalid, 1L)
+  expect_true(invalid[[1]]$nonwaivable)
+  expect_match(
+    invalid[[1]]$reason,
+    "declares no decision_documents",
+    fixed = TRUE
+  )
+})
+
+builder_tests_at_plan <- c(
+  "test_that('conversion', { expect_equal(1, 1); expect_equal(2, 2) })",
+  "test_that('join', { expect_true(TRUE) })",
+  "test_that('counts', { expect_equal(3, 3) })",
+  "test_that('kept', { expect_true(TRUE) })"
+)
+
+test_that("changes since plan-v*: files by area, and weakened builder tests as blockers (AUD-010)", {
+  skip_ledger_fixture()
+  skip_if_not_installed("yaml")
+  local_engine()
+  # Builder tests committed and tagged with the plan, then weakened.
+  proj <- release_fixture(
+    after_plan = function(proj) {
+      writeLines(
+        c(
+          "test_that('conversion', { expect_equal(1, 1) })",
+          "test_that('counts', { skip('later'); expect_equal(3, 3) })",
+          "test_that('kept', { expect_true(TRUE) })",
+          "test_that('new', { expect_true(TRUE) })"
+        ),
+        file.path(proj, "tests", "testthat", "test-rules.R")
+      )
+      writeLines(
+        c("skip_on_ci()", "test_that('other', { expect_true(TRUE) })"),
+        file.path(proj, "tests", "testthat", "test-other.R")
+      )
+      writeLines("g <- function() 2", file.path(proj, "R", "extra.R"))
+    },
+    before_plan = function(proj) {
+      dir.create(
+        file.path(proj, "tests", "testthat"),
+        recursive = TRUE,
+        showWarnings = FALSE
+      )
+      writeLines(
+        builder_tests_at_plan,
+        file.path(proj, "tests", "testthat", "test-rules.R")
+      )
+      writeLines(
+        "test_that('other', { expect_true(TRUE) })",
+        file.path(proj, "tests", "testthat", "test-other.R")
+      )
+    }
+  )
+  build_copy(proj)
+  checklist <- bundle_json(proj, "checklist.json")
+  changes <- checklist$changes_since_plan
+  expect_identical(changes$tag, "plan-v1")
+  paths <- vapply(changes$files, `[[`, "", "path")
+  expect_setequal(
+    paths,
+    c("R/extra.R", "tests/testthat/test-other.R", "tests/testthat/test-rules.R")
+  )
+  expect_identical(
+    unique(vapply(changes$files, `[[`, "", "area")),
+    c("R", "tests")
+  )
+  tests <- stats::setNames(
+    vapply(changes$test_changes, `[[`, "", "change"),
+    vapply(changes$test_changes, `[[`, "", "id")
+  )
+  expect_identical(
+    tests[["test:tests/testthat/test-rules.R:conversion"]],
+    "modified; fewer expectations (2 -> 1)"
+  )
+  expect_identical(tests[["test:tests/testthat/test-rules.R:join"]], "removed")
+  expect_identical(
+    tests[["test:tests/testthat/test-rules.R:counts"]],
+    "modified; skip added (0 -> 1)"
+  )
+  expect_identical(
+    tests[["test:tests/testthat/test-other.R"]],
+    "file-level skip added (0 -> 1)"
+  )
+  expect_false(any(grepl(":kept$|:new$", names(tests))))
+  ids <- vapply(checklist$blockers, `[[`, "", "id")
+  expect_true(all(names(tests) %in% ids))
+  test_blockers <- Filter(
+    function(b) startsWith(b$id, "test:"),
+    checklist$blockers
+  )
+  expect_false(any(vapply(test_blockers, `[[`, logical(1), "nonwaivable")))
+  expect_identical(changes$lock_changes, list())
+  md <- readLines(file.path(
+    proj,
+    "evidence",
+    "releases",
+    "rel-20261105-abcdef",
+    "checklist.md"
+  ))
+  expect_true("Compared with `plan-v1`." %in% md)
+  expect_true("| R/extra.R | 1 | 0 |" %in% md)
+  expect_true("| test:tests/testthat/test-rules.R:join | removed |" %in% md)
+})
+
+test_that("test blocks are compared by parse, with expectations and skips counted", {
+  old <- .test_blocks(
+    "test_that('a', {\n  x <- d[, 1]\n  expect_equal(x, 1) # note\n  testthat::expect_true(TRUE)\n})"
+  )
+  expect_identical(
+    old$blocks$a[c("expectations", "skips")],
+    list(expectations = 2L, skips = 0L)
+  )
+  same <- .test_blocks(
+    "test_that('a', { x <- d[, 1]; expect_equal(x, 1); testthat::expect_true(TRUE) })"
+  )
+  expect_identical(same$blocks$a$code, old$blocks$a$code)
+  expect_null(.test_blocks("test_that('a', {"))
+  expect_identical(
+    .test_id("tests/testthat/test-x.R", "Handles NA: well!"),
+    "test:tests/testthat/test-x.R:handles-na-well"
+  )
 })
