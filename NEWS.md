@@ -1,5 +1,18 @@
 # dctools (development version)
 
+* Every stamped record now says whether it can be a released result (system
+  audit 2026-11-23, AUD-014). `run_targets_safe()` sets `DCTOOLS_RUN_KIND`
+  (`"release_candidate"` with a ledger, `"development"` without) and
+  restores it afterwards, and `stamp_record()` gains `run_kind` (defaulting
+  to that variable) and prints a banner before its run line: "Provisional:
+  not a released result" for a development run or a render outside the
+  runner, and "Release candidate. A released result only if a results-v*
+  release lists run <id>" for a ledgered run. The banner is chosen by run
+  kind because a render cannot know the release id, which is allocated
+  after the release candidate run. The stamp's JSON comment gains
+  `run_kind`; the ledger still records only the four stamp fields and C7 is
+  unchanged.
+
 * **Breaking:** the render check is retired (`memos/decisions.md`
   2026-11-25). `check_rendered_values()`, the `render_checked` receipt and
   requirement, `render_exemptions` and the bundle's `render/` insertion

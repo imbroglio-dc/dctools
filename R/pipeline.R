@@ -823,7 +823,10 @@ read_debug_status <- function(debug_dir, target_name) {
 #'   pipeline runs (runner failure `dctools_runner_dirty_tree_error`), so the
 #'   targets store and debug output must be git-ignored; after the run the
 #'   ledger is written and audited, and stdout gains an `== audit ==` block
-#'   with one line per check, the verdict and the ledger's path.
+#'   with one line per check, the verdict and the ledger's path. The
+#'   pipeline sees the run kind in the `DCTOOLS_RUN_KIND` environment
+#'   variable (read by [stamp_record()]): `"release_candidate"` with a
+#'   ledger, `"development"` without.
 #' @return The exit status, invisibly: `0L` when every target succeeded (and,
 #'   with a ledger, the audit passed), `1L` when a target errored, `2L` when
 #'   the runner itself failed, `3L` when no target errored but the audit's
@@ -992,11 +995,15 @@ run_targets_safe <- function(
     "; targets: ",
     if (length(selected)) paste(selected, collapse = " ") else "all"
   )
-  old_env <- Sys.getenv(c("DCTOOLS_RUN_ID", "DCTOOLS_DEBUG_DIR"), unset = NA)
+  old_env <- Sys.getenv(
+    c("DCTOOLS_RUN_ID", "DCTOOLS_DEBUG_DIR", "DCTOOLS_RUN_KIND"),
+    unset = NA
+  )
   on.exit(.restore_env(old_env), add = TRUE)
   Sys.setenv(
     DCTOOLS_RUN_ID = run_id,
-    DCTOOLS_DEBUG_DIR = normalizePath(debug_dir)
+    DCTOOLS_DEBUG_DIR = normalizePath(debug_dir),
+    DCTOOLS_RUN_KIND = if (is.null(ledger)) "development" else "release_candidate"
   )
 
   withCallingHandlers(

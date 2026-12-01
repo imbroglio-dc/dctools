@@ -53,7 +53,10 @@ files other than \code{dir} and the declared \code{records} is refused before th
 pipeline runs (runner failure \code{dctools_runner_dirty_tree_error}), so the
 targets store and debug output must be git-ignored; after the run the
 ledger is written and audited, and stdout gains an \verb{== audit ==} block
-with one line per check, the verdict and the ledger's path.}
+with one line per check, the verdict and the ledger's path. The
+pipeline sees the run kind in the \code{DCTOOLS_RUN_KIND} environment
+variable (read by \code{\link[=stamp_record]{stamp_record()}}): \code{"release_candidate"} with a
+ledger, \code{"development"} without.}
 }
 \value{
 The exit status, invisibly: \code{0L} when every target succeeded (and,
