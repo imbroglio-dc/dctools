@@ -490,7 +490,11 @@
     is.name(e[[2]])
 }
 
-# The first definition of each project function, by name.
+# The first definition of each project function, by name, with its SHA-256,
+# the project functions it refers to (called, or passed as a value) and the
+# calls it makes to functions outside the project and outside base R without
+# `pkg::`. A closure is made from each parsed `function` literal for
+# codetools; making it runs none of the body.
 .project_functions <- function(defs) {
   out <- list()
   for (d in defs) {
@@ -498,7 +502,151 @@
       out[[d$name]] <- d
     }
   }
+  project <- names(out)
+  base_names <- ls(baseenv(), all.names = TRUE)
+  for (nm in project) {
+    g <- .code_globals(eval(out[[nm]]$expr, baseenv()))
+    out[[nm]]$deps <- sort(
+      intersect(c(g$functions, g$variables), project),
+      method = "radix"
+    )
+    out[[nm]]$unnamespaced <- sort(
+      setdiff(g$functions, c(project, base_names)),
+      method = "radix"
+    )
+    out[[nm]]$sha256 <- .function_sha256(out[[nm]]$expr)
+  }
   out
+}
+
+.code_globals <- function(f) {
+  g <- codetools::findGlobals(f, merge = FALSE)
+  list(functions = unique(g$functions), variables = unique(g$variables))
+}
+
+# The hash of a parsed function: the expression as parsed without source
+# references, serialized (version 3), so comments, spacing and line breaks do
+# not change it and deparse() plays no part. It is not required to agree
+# across R versions.
+.function_sha256 <- function(expr) {
+  digest::digest(
+    serialize(expr, NULL, version = 3L),
+    algo = "sha256",
+    serialize = FALSE
+  )
+}
+
+# The globals of a target command, as for a function whose body it is.
+.command_globals <- function(expr) {
+  if (is.null(expr)) {
+    return(list(functions = character(0), variables = character(0)))
+  }
+  f <- function() NULL
+  body(f) <- expr
+  environment(f) <- baseenv()
+  .code_globals(f)
+}
+
+# The project functions a command depends on, transitively within project
+# code: those it calls or names, then theirs.
+.command_dependencies <- function(expr, ctx) {
+  g <- .command_globals(expr)
+  todo <- intersect(c(g$functions, g$variables), names(ctx$functions))
+  seen <- character(0)
+  while (length(todo)) {
+    nm <- todo[1]
+    todo <- todo[-1]
+    if (nm %in% seen) {
+      next
+    }
+    seen <- c(seen, nm)
+    todo <- c(todo, setdiff(ctx$functions[[nm]]$deps, seen))
+  }
+  sort(seen, method = "radix")
+}
+
+.lock_function_hashes <- function(names, ctx) {
+  lapply(names, function(nm) {
+    f <- ctx$functions[[nm]]
+    list(
+      name = nm,
+      file = f$file,
+      line = f$line,
+      sha256 = f$sha256,
+      unnamespaced = I(f$unnamespaced)
+    )
+  })
+}
+
+# Calls in a target's own command to functions outside the project and base
+# R, written without `pkg::`: each an `unresolved: unnamespaced` argument.
+.lock_unnamespaced_command <- function(expr, ctx) {
+  calls <- .command_globals(expr)$functions
+  bad <- sort(
+    setdiff(calls, c(names(ctx$functions), ls(baseenv(), all.names = TRUE))),
+    method = "radix"
+  )
+  lapply(bad, function(fn) {
+    list(
+      position = NULL,
+      name = paste0(fn, "()"),
+      expression = fn,
+      status = "unresolved",
+      reason = "unnamespaced"
+    )
+  })
+}
+
+.lock_error <- function(message, class) {
+  stop(structure(
+    class = c(class, "dctools_lock_error", "error", "condition"),
+    list(message = message, call = NULL)
+  ))
+}
+
+# A project function the lock relies on (hashed for a linked target, or
+# classified as `function`) that is defined more than once is an error: the
+# lock cannot tell which definition runs.
+.check_ambiguous_functions <- function(entries, defs) {
+  used <- unique(unlist(lapply(entries, function(e) {
+    c(
+      vapply(e$functions, `[[`, "", "name"),
+      vapply(
+        Filter(function(a) identical(a$status, "function"), e$arguments),
+        `[[`,
+        "",
+        "expression"
+      )
+    )
+  })))
+  names_all <- vapply(defs, `[[`, "", "name")
+  twice <- intersect(used, unique(names_all[duplicated(names_all)]))
+  if (!length(twice)) {
+    return(invisible(TRUE))
+  }
+  where <- vapply(
+    sort(twice, method = "radix"),
+    function(nm) {
+      hits <- Filter(function(d) identical(d$name, nm), defs)
+      paste0(
+        nm,
+        " (",
+        paste(
+          vapply(hits, function(d) paste0(d$file, ":", d$line), ""),
+          collapse = ", "
+        ),
+        ")"
+      )
+    },
+    ""
+  )
+  .lock_error(
+    paste0(
+      "project functions defined more than once: ",
+      paste(where, collapse = "; ")
+    ),
+    "dctools_lock_ambiguous_function"
+  )
 }
 
 # Top-level non-function assignments in the targets script, by name (the
@@ -637,7 +785,26 @@
 #' no args target, when its `rule` names no project function, or when no
 #' target passes its args target on. A target whose description cites a
 #' decision key, or an ID such as `SAP-012`, that no link pairs with it gets
-#' an `unlinked` entry (role `"description"`).
+#' an `unlinked` entry (role `"description"`). A decided chunk whose args
+#' target is applied, but by no target that depends on its `rule`, gets a
+#' `no_target` entry too.
+#'
+#' **Function hashes.** Each linked target's entry lists, in `functions`, the
+#' project functions its command depends on, transitively within project
+#' code, each as `name`, `file`, `line` and `sha256`. Dependencies come from
+#' `codetools::findGlobals()` on each definition, counting the functions it
+#' calls and the variables that name project functions (a rule passed as a
+#' value, as in `apply_rule(rule, ...)`). The hash is taken over the
+#' definition parsed without source references and serialized (version 3),
+#' so comments, spacing and line breaks do not change it; it is not required
+#' to agree across R versions. A project function the lock relies on that is
+#' defined more than once is an error of class
+#' `dctools_lock_ambiguous_function`.
+#'
+#' **Namespacing.** Calls to functions outside the project and outside base
+#' R written without `pkg::` are listed per hashed function as
+#' `unnamespaced`; one in a linked target's own command is an argument
+#' `unresolved` with reason `"unnamespaced"`. Packages are not hashed.
 #'
 #' The lock (schema version 2; [read_computation_lock()] reads 1 and 2) is
 #' JSON with the declared `documents` and entries sorted by decision, target
@@ -646,9 +813,15 @@
 #'
 #' `check_computation_lock()` rebuilds the lock and compares it byte for byte
 #' with the committed file; CI runs it so a hand-edited or stale lock fails.
-#' `lock_review_table()` renders the review table, with a change column
-#' against a `baseline` lock (the last approved one, e.g.
-#' `read_computation_lock(ref = "plan-v1")`). The lock acknowledges stated
+#' `lock_review_table()` renders the review table that the owner reads at
+#' `plan-v*`: one Markdown table per decision document (and one for entries
+#' from no document), rows ordered by decision, with each setting's value and
+#' location (the chunk's line for a document setting), the chunk's status,
+#' decider, date, authority and rule, each function's hash (a changed one is
+#' `changed`), and every `unresolved`, `unlinked` and `no_target` item; the
+#' change column compares with a `baseline` lock (the last approved one,
+#' e.g. `read_computation_lock(ref = "plan-v1")`). The project's
+#' requirements file follows, verbatim. The lock acknowledges stated
 #' coverage; static extraction is not proof of runtime behavior.
 #'
 #' @param links `NULL` for the links derived from the decision documents and
@@ -668,6 +841,8 @@
 #'   or `NULL` for the working tree.
 #' @param lock,baseline Locks as returned by `computation_lock()` or
 #'   `read_computation_lock()`.
+#' @param requirements For `lock_review_table()`, the requirements file
+#'   (relative to `repo`) shown after the tables, or `NULL` for none.
 #' @return `computation_lock()` and `read_computation_lock()` return the lock
 #'   as a list; `write_computation_lock()` returns the path invisibly;
 #'   `check_computation_lock()` returns `TRUE` invisibly or fails with class
@@ -697,7 +872,7 @@ computation_lock <- function(
   script = targets::tar_config_get("script"),
   repo = "."
 ) {
-  .require_pkgs(c("targets", "jsonlite"), "computation_lock")
+  .require_pkgs(c("targets", "jsonlite", "digest"), "computation_lock")
   config_data <- .read_lock_config(config, repo)
   if (is.null(documents)) {
     documents <- .lock_documents(repo)
@@ -757,13 +932,26 @@ computation_lock <- function(
         )
       ))
     }
-    c(entry, .lock_call(commands[[target]], ctx))
+    out <- c(entry, .lock_call(commands[[target]], ctx))
+    expr <- .parse_command(commands[[target]])
+    out$arguments <- c(out$arguments, .lock_unnamespaced_command(expr, ctx))
+    out$functions <- .lock_function_hashes(
+      .command_dependencies(expr, ctx),
+      ctx
+    )
+    out
   })
   entries <- c(
     entries,
     .coverage_entries(index, rows, ctx),
     .unlinked_entries(manifest, index, rows, locations)
   )
+  .check_ambiguous_functions(entries, defs)
+  entries <- lapply(entries, function(e) {
+    chunk <- index[[e$decision_id]]
+    e$document <- if (is.null(chunk)) NULL else chunk$document
+    e
+  })
   key <- vapply(
     entries,
     function(e) {
@@ -836,13 +1024,14 @@ computation_lock <- function(
     "",
     "decision_id"
   )
-  passed <- unique(unlist(lapply(ctx$commands, function(cmd) {
+  # For each target, the bare symbols its top-level call passes.
+  passes <- lapply(ctx$commands, function(cmd) {
     expr <- .parse_command(cmd)
     if (is.null(.lock_call_name(expr)) || !is.null(.decision_args_call(expr))) {
-      return(NULL)
+      return(character(0))
     }
     vapply(Filter(is.name, as.list(expr)[-1]), as.character, "")
-  })))
+  })
   out <- list()
   for (key in names(index)) {
     chunk <- index[[key]]
@@ -869,11 +1058,37 @@ computation_lock <- function(
         ))
       )
     }
-    if (length(args_targets) && !any(args_targets %in% passed)) {
+    appliers <- names(passes)[vapply(
+      passes,
+      function(p) any(args_targets %in% p),
+      logical(1)
+    )]
+    if (length(args_targets) && !length(appliers)) {
       out <- c(
         out,
         list(.coverage_entry(key, chunk, "no target applies the args target"))
       )
+    } else if (
+      length(appliers) && !is.null(rule) && !is.null(ctx$functions[[rule]])
+    ) {
+      reaches <- vapply(
+        appliers,
+        function(t) {
+          rule %in%
+            .command_dependencies(.parse_command(ctx$commands[[t]]), ctx)
+        },
+        logical(1)
+      )
+      if (!any(reaches)) {
+        out <- c(
+          out,
+          list(.coverage_entry(
+            key,
+            chunk,
+            paste0("no target applying the args target depends on rule ", rule)
+          ))
+        )
+      }
     }
   }
   out
@@ -1101,71 +1316,11 @@ check_computation_lock <- function(
     }
     # Through JSON, so a lock just built and one read from a file compare alike.
     l <- jsonlite::fromJSON(.lock_json(l), simplifyVector = FALSE)
-    do.call(
-      rbind,
-      lapply(l$entries, function(e) {
-        target <- if (is.null(e$target)) "-" else e$target
-        loc <- if (is.null(e$location)) {
-          "unknown"
-        } else {
-          paste0(e$location$file, ":", e$location$line)
-        }
-        base <- data.frame(
-          decision = e$decision_id,
-          target = target,
-          role = e$role,
-          location = loc,
-          stringsAsFactors = FALSE
-        )
-        meta <- .lock_decision_rows(base, e$decision)
-        if (!length(e$arguments)) {
-          if (!is.null(meta)) {
-            return(meta)
-          }
-          # A coverage item is keyed by its reason, so two for one decision
-          # stay apart.
-          what <- if (is.null(e$expression)) "" else e$expression
-          return(cbind(
-            base,
-            setting = if (is.null(e$reason)) "-" else e$reason,
-            value = if (is.null(e$reason)) what else "",
-            status = e$call_status
-          ))
-        }
-        rbind(
-          meta,
-          do.call(
-            rbind,
-            lapply(e$arguments, function(a) {
-              setting <- if (is.null(a$name)) {
-                paste0("#", a$position)
-              } else {
-                a$name
-              }
-              cbind(
-                base,
-                setting = setting,
-                value = .lock_cell_value(a),
-                status = a$status
-              )
-            })
-          )
-        )
-      })
-    )
+    do.call(rbind, lapply(l$entries, .lock_entry_rows))
   }
   now <- rows_of(lock)
   if (is.null(now)) {
-    now <- data.frame(
-      decision = character(0),
-      target = character(0),
-      role = character(0),
-      location = character(0),
-      setting = character(0),
-      value = character(0),
-      status = character(0),
-      stringsAsFactors = FALSE
-    )
+    now <- .lock_rows_empty()
   }
   now$change <- rep("", nrow(now))
   if (is.null(baseline)) {
@@ -1183,7 +1338,12 @@ check_computation_lock <- function(
       !identical(old$value[j], now$value[i]) ||
         !identical(old$status[j], now$status[i])
     ) {
-      now$change[i] <- sprintf("changed: %s -> %s", old$value[j], now$value[i])
+      # A function's hash says that it changed, not how.
+      now$change[i] <- if (identical(now$status[i], "function")) {
+        "changed"
+      } else {
+        sprintf("changed: %s -> %s", old$value[j], now$value[i])
+      }
     }
   }
   gone <- if (is.null(old)) integer(0) else which(!old_key %in% now_key)
@@ -1195,25 +1355,148 @@ check_computation_lock <- function(
   now
 }
 
+.lock_rows_empty <- function() {
+  data.frame(
+    document = character(0),
+    decision = character(0),
+    target = character(0),
+    role = character(0),
+    location = character(0),
+    setting = character(0),
+    value = character(0),
+    status = character(0),
+    stringsAsFactors = FALSE
+  )
+}
+
+.lock_loc <- function(file, line) {
+  if (is.null(file)) "unknown" else paste0(file, ":", line)
+}
+
+# One row per chunk field, argument and function of an entry (or one row for
+# an entry with none of these).
+.lock_entry_rows <- function(e) {
+  target <- if (is.null(e$target)) "-" else e$target
+  loc <- .lock_loc(e$location$file, e$location$line)
+  base <- data.frame(
+    document = if (is.null(e$document)) "" else e$document,
+    decision = e$decision_id,
+    target = target,
+    role = e$role,
+    location = loc,
+    stringsAsFactors = FALSE
+  )
+  if (!is.null(e$decision)) {
+    base_doc <- base
+    base_doc$location <- .lock_loc(e$decision$document, e$decision$line)
+    meta <- .lock_decision_rows(base_doc, e$decision)
+  } else {
+    meta <- NULL
+  }
+  args <- lapply(e$arguments, function(a) {
+    row <- base
+    if (!is.null(a$document)) {
+      row$location <- .lock_loc(a$document, a$line)
+    }
+    setting <- if (is.null(a$name)) paste0("#", a$position) else a$name
+    cbind(
+      row,
+      setting = setting,
+      value = .lock_cell_value(a),
+      status = a$status
+    )
+  })
+  funs <- lapply(e$functions, function(f) {
+    row <- base
+    row$location <- .lock_loc(f$file, f$line)
+    unns <- unlist(f$unnamespaced)
+    value <- paste0(
+      "sha256 ",
+      substr(f$sha256, 1L, 12L),
+      if (length(unns)) {
+        paste0("; unnamespaced: ", paste(unns, collapse = ", "))
+      } else {
+        ""
+      }
+    )
+    cbind(
+      row,
+      setting = paste("function", f$name),
+      value = value,
+      status = "function"
+    )
+  })
+  rows <- c(list(meta), args, funs)
+  rows <- rows[!vapply(rows, is.null, logical(1))]
+  if (length(rows)) {
+    return(do.call(rbind, rows))
+  }
+  # A coverage item is keyed by its reason, so two for one decision stay
+  # apart.
+  what <- if (is.null(e$expression)) "" else e$expression
+  cbind(
+    base,
+    setting = if (is.null(e$reason)) "-" else e$reason,
+    value = if (is.null(e$reason)) what else "",
+    status = e$call_status
+  )
+}
+
 .md_cell <- function(x) gsub("|", "\\|", x, fixed = TRUE)
+
+.lock_table_md <- function(rows) {
+  c(
+    "| Decision | Target | Location | Setting | Value or expression | Status | Change |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+    if (nrow(rows)) {
+      sprintf(
+        "| %s | %s | %s | %s | %s | %s | %s |",
+        .md_cell(rows$decision),
+        .md_cell(rows$target),
+        .md_cell(rows$location),
+        .md_cell(rows$setting),
+        .md_cell(rows$value),
+        .md_cell(rows$status),
+        .md_cell(rows$change)
+      )
+    }
+  )
+}
 
 #' @rdname computation_lock
 #' @export
-lock_review_table <- function(lock, baseline = NULL) {
+lock_review_table <- function(
+  lock,
+  baseline = NULL,
+  requirements = "contracts/requirements.yml",
+  repo = "."
+) {
   rows <- .lock_rows(lock, baseline)
-  header <- c(
-    "| Decision | Target | Location | Setting | Value or expression | Status | Change |",
-    "| --- | --- | --- | --- | --- | --- | --- |"
-  )
-  body <- sprintf(
-    "| %s | %s | %s | %s | %s | %s | %s |",
-    .md_cell(rows$decision),
-    .md_cell(rows$target),
-    .md_cell(rows$location),
-    .md_cell(rows$setting),
-    .md_cell(rows$value),
-    .md_cell(rows$status),
-    .md_cell(rows$change)
-  )
-  c(header, if (nrow(rows)) body)
+  docs <- unique(c(as.character(unlist(lock$documents)), rows$document))
+  docs <- c(docs[nzchar(docs)], "")
+  out <- c("# Computation lock review", "")
+  for (doc in docs) {
+    group <- rows[rows$document == doc, , drop = FALSE]
+    if (!nrow(group)) {
+      next
+    }
+    group <- group[order(group$decision, method = "radix"), , drop = FALSE]
+    out <- c(
+      out,
+      paste0("## ", if (nzchar(doc)) doc else "Not in a decision document"),
+      "",
+      .lock_table_md(group),
+      ""
+    )
+  }
+  if (!is.null(requirements)) {
+    file <- file.path(repo, requirements)
+    out <- c(out, paste0("## Requirements (", requirements, ")"), "")
+    out <- if (file.exists(file)) {
+      c(out, "```yaml", readLines(file, warn = FALSE), "```", "")
+    } else {
+      c(out, "Not found.", "")
+    }
+  }
+  out
 }

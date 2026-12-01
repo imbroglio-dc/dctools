@@ -514,3 +514,284 @@ test_that("dynamic branching over a nested settings grid stays visible to the lo
   expect_match(msg, "\"alpha\":0.05", fixed = TRUE)
   expect_match(msg, "\"alpha\":0.06", fixed = TRUE)
 })
+# Function hashes and namespacing (design 3.5 item 5, 3.6) ---------------------------
+
+test_that("a function hash ignores formatting and tells parses apart", {
+  h <- function(text) {
+    .function_sha256(parse(text = text, keep.source = FALSE)[[1]])
+  }
+  base <- h("function(d, divisor) {\n  d$creat <- d$creat / divisor\n  d\n}")
+  expect_identical(
+    h("function(d,divisor){ # convert\n\n  d$creat<-d$creat/divisor;   d }"),
+    base
+  )
+  expect_false(identical(
+    h("function(d, divisor) {\n  d$creat <- d$creat * divisor\n  d\n}"),
+    base
+  ))
+  # Probe 0(c): a token stream without `;` would make these alike.
+  expect_false(identical(
+    h("function(x, y) { x <- 1; -y }"),
+    h("function(x, y) { x <- 1 -y }")
+  ))
+})
+
+hash_rules <- function(
+  body = "d$creat <- to_mgdl(d$creat, divisor)",
+  helper = "x / divisor",
+  default = NULL
+) {
+  c(
+    sprintf(
+      "creatinine_units <- function(d, divisor%s) {",
+      if (is.null(default)) "" else paste0(" = ", default)
+    ),
+    paste0("  ", body),
+    "  d",
+    "}",
+    "",
+    sprintf("to_mgdl <- function(x, divisor) %s", helper),
+    "",
+    "flag_ckd <- function(d, cutoff, digits = 1) {",
+    "  d$ckd <- d$egfr < cutoff",
+    "  d",
+    "}",
+    "",
+    "fit_primary <- function(d, settings) nrow(d)",
+    "",
+    "fit_grid_cell <- function(d, settings, cell) {",
+    "  s <- settings$grid[[cell]]",
+    "  s$alpha * 100 + s$trim",
+    "}"
+  )
+}
+
+hash_fixture <- function(env = parent.frame(), ...) {
+  proj <- doc_lock_fixture(env)
+  writeLines(hash_rules(...), file.path(proj, "code", "functions", "rules.R"))
+  doc_lock_commit(proj)
+  proj
+}
+
+rules_path <- function(proj) file.path(proj, "code", "functions", "rules.R")
+
+test_that("a linked target's functions are hashed transitively", {
+  skip_doc_lock()
+  proj <- hash_fixture()
+  lock <- computation_lock(script = "_targets.R", repo = proj)
+  applies <- entries_of(lock, "creatinine_units", "creat_mgdl")[[1]]
+  fns <- applies$functions
+  expect_identical(
+    vapply(fns, `[[`, "", "name"),
+    c("creatinine_units", "to_mgdl")
+  )
+  expect_identical(
+    fns[[1]][c("file", "line")],
+    list(file = "code/functions/rules.R", line = 1L)
+  )
+  expect_identical(fns[[2]]$line, 6L)
+  # The args target depends on no project function.
+  expect_length(
+    entries_of(lock, "creatinine_units", "creatinine_units_args")[[
+      1
+    ]]$functions,
+    0L
+  )
+})
+
+test_that("planted function changes show in the lock, formatting does not", {
+  skip_doc_lock()
+  proj <- hash_fixture()
+  # Logic edited.
+  msg <- lock_change(proj, function() {
+    writeLines(
+      hash_rules(body = "d$creat <- to_mgdl(d$creat, divisor) + 1"),
+      rules_path(proj)
+    )
+  })
+  expect_match(
+    msg,
+    "creatinine_units / creat_mgdl / function creatinine_units: changed",
+    fixed = TRUE
+  )
+  expect_false(grepl("function to_mgdl", msg, fixed = TRUE))
+
+  # A helper the rule calls, edited: the rule's target changes through it.
+  proj <- hash_fixture()
+  msg <- lock_change(proj, function() {
+    writeLines(hash_rules(helper = "x * divisor"), rules_path(proj))
+  })
+  expect_match(
+    msg,
+    "creatinine_units / creat_mgdl / function to_mgdl: changed",
+    fixed = TRUE
+  )
+
+  # A default added to the rule: inert under apply_rule(), but the hash changes.
+  proj <- hash_fixture()
+  msg <- lock_change(proj, function() {
+    writeLines(hash_rules(default = "1"), rules_path(proj))
+  })
+  expect_match(
+    msg,
+    "creatinine_units / creat_mgdl / function creatinine_units: changed",
+    fixed = TRUE
+  )
+
+  # A comment and whitespace: the lock is unchanged.
+  proj <- hash_fixture()
+  path <- write_computation_lock(script = "_targets.R", repo = proj)
+  before <- readBin(path, "raw", file.size(path))
+  text <- hash_rules()
+  text[2] <- "  d$creat   <-   to_mgdl( d$creat,divisor )   # umol/L to mg/dL"
+  writeLines(text, rules_path(proj))
+  write_computation_lock(script = "_targets.R", repo = proj)
+  expect_identical(readBin(path, "raw", file.size(path)), before)
+})
+
+test_that("a function the lock relies on, defined twice, is an error", {
+  skip_doc_lock()
+  proj <- hash_fixture()
+  writeLines(
+    "to_mgdl <- function(x, divisor) x",
+    file.path(proj, "code", "functions", "again.R")
+  )
+  doc_lock_commit(proj)
+  err <- expect_error(
+    computation_lock(script = "_targets.R", repo = proj),
+    class = "dctools_lock_ambiguous_function"
+  )
+  expect_match(
+    conditionMessage(err),
+    "to_mgdl (code/functions/again.R:1, code/functions/rules.R:6)",
+    fixed = TRUE
+  )
+  # A duplicate the lock does not rely on is not an error.
+  writeLines(
+    "unused_helper <- function() 1",
+    file.path(proj, "code", "functions", "again.R")
+  )
+  writeLines(
+    "unused_helper <- function() 2",
+    file.path(proj, "code", "functions", "again2.R")
+  )
+  doc_lock_commit(proj)
+  expect_type(computation_lock(script = "_targets.R", repo = proj), "list")
+})
+
+test_that("unprefixed calls are listed: per function, and unresolved in a command", {
+  skip_doc_lock()
+  proj <- hash_fixture(
+    body = "d <- filter(d, creat > 0); d$creat <- stats::median(to_mgdl(d$creat, divisor))"
+  )
+  edit_file(
+    file.path(proj, "_targets.R"),
+    "tar_target(fit, fit_primary(ckd, settings = sap_007_args))",
+    "tar_target(fit, fit_primary(head(ckd), settings = sap_007_args))"
+  )
+  edit_file(
+    file.path(proj, "_targets.R"),
+    "tar_target(sap_007_args, dctools::decision_args(sap, \"SAP-007\"))",
+    "tar_target(sap_007_args, decision_args(sap, \"SAP-007\"))"
+  )
+  doc_lock_commit(proj)
+  lock <- computation_lock(script = "_targets.R", repo = proj)
+  rule <- entries_of(lock, "creatinine_units", "creat_mgdl")[[1]]$functions[[1]]
+  expect_identical(unclass(rule$unnamespaced), "filter")
+  fit <- entries_of(lock, "SAP-007", "fit")[[1]]
+  bad <- Filter(function(a) identical(a$reason, "unnamespaced"), fit$arguments)
+  expect_identical(vapply(bad, `[[`, "", "name"), "head()")
+  args <- entries_of(lock, "SAP-007", "sap_007_args")[[1]]
+  expect_identical(
+    vapply(
+      Filter(function(a) identical(a$reason, "unnamespaced"), args$arguments),
+      `[[`,
+      "",
+      "name"
+    ),
+    "decision_args()"
+  )
+  table <- lock_review_table(lock, repo = proj)
+  expect_true(any(grepl(
+    "| function creatinine_units | sha256 [0-9a-f]{12}; unnamespaced: filter | function |",
+    table
+  )))
+})
+
+test_that("a rule that no applying target depends on is a coverage item", {
+  skip_doc_lock()
+  proj <- hash_fixture()
+  edit_file(
+    file.path(proj, "_targets.R"),
+    "dctools::apply_rule(creatinine_units, raw_clinical, creatinine_units_args)",
+    "dctools::apply_rule(to_mgdl, raw_clinical, creatinine_units_args)"
+  )
+  doc_lock_commit(proj)
+  lock <- computation_lock(script = "_targets.R", repo = proj)
+  reasons <- vapply(
+    entries_of(lock, "creatinine_units", role = "coverage"),
+    `[[`,
+    "",
+    "reason"
+  )
+  expect_identical(
+    reasons,
+    "no target applying the args target depends on rule creatinine_units"
+  )
+})
+
+test_that("the review table groups by document and shows hashes, coverage and requirements", {
+  skip_doc_lock()
+  proj <- hash_fixture()
+  write_computation_lock(script = "_targets.R", repo = proj)
+  doc_lock_commit(proj)
+  doc_lock_git(proj, "tag", "plan-v1")
+  baseline <- read_computation_lock(ref = "plan-v1", repo = proj)
+  writeLines(hash_rules(helper = "x * divisor"), rules_path(proj))
+  edit_file(
+    file.path(proj, "workbooks", "clinical.qmd"),
+    "list(divisor = 88.4)",
+    "list(divisor = 1)"
+  )
+  table <- lock_review_table(
+    computation_lock(script = "_targets.R", repo = proj),
+    baseline = baseline,
+    repo = proj
+  )
+  headings <- grep("^## ", table, value = TRUE)
+  expect_identical(
+    headings,
+    c(
+      "## docs/sap/sap.qmd",
+      "## workbooks/clinical.qmd",
+      "## Requirements (contracts/requirements.yml)"
+    )
+  )
+  wb <- seq(
+    which(table == "## workbooks/clinical.qmd"),
+    which(table == "## Requirements (contracts/requirements.yml)")
+  )
+  in_wb <- function(line) line %in% table[wb]
+  expect_true(in_wb(
+    "| creatinine_units | creatinine_units_args | workbooks/clinical.qmd:13 | divisor | 1 | document | changed: 88.4 -> 1 |"
+  ))
+  expect_true(in_wb(
+    "| creatinine_units | creatinine_units_args | workbooks/clinical.qmd:13 | [decided-by] | A. Analyst | chunk |  |"
+  ))
+  expect_true(any(grepl(
+    "^\\| creatinine_units \\| creat_mgdl \\| code/functions/rules.R:6 \\| function to_mgdl \\| sha256 [0-9a-f]{12} \\| function \\| changed \\|$",
+    table[wb]
+  )))
+  expect_true(in_wb(
+    "| egfr_plausible | - | unknown | rule check_egfr is not a project function |  | no_target |  |"
+  ))
+  expect_true(any(grepl(
+    "^\\| SAP-012 \\| ckd \\| _targets.R:[0-9]+ \\| the target's description cites it; no link pairs them \\|  \\| unlinked \\|  \\|$",
+    table
+  )))
+  req <- which(table == "## Requirements (contracts/requirements.yml)")
+  expect_identical(
+    table[req + 2:4],
+    c("```yaml", "decision_documents:", "  - docs/sap/sap.qmd")
+  )
+})

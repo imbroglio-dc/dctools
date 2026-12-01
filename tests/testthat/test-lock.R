@@ -302,8 +302,19 @@ test_that("the lock records each linked target's call, arguments and location", 
   expect_identical(fit$location$line, 13L)
   expect_identical(
     vapply(fit$arguments, `[[`, "", "status"),
-    c("unresolved", "unresolved", "reference")
+    c("unresolved", "unresolved", "reference", "unresolved")
   )
+  # binomial() is called without stats::.
+  expect_identical(
+    fit$arguments[[4]][c("name", "reason")],
+    list(name = "binomial()", reason = "unnamespaced")
+  )
+  expect_identical(
+    vapply(cohort$functions, `[[`, "", "name"),
+    "build_cohort"
+  )
+  expect_identical(cohort$functions[[1]][c("file", "line")], list(file = "_targets.R", line = 2L))
+  expect_match(cohort$functions[[1]]$sha256, "^[0-9a-f]{64}$")
   expect_identical(entry_of(lock, "D4")$call_status, "missing_target")
   expect_null(entry_of(lock, "D5")$target)
   expect_identical(entry_of(lock, "D5")$call_status, "no_target")
@@ -333,7 +344,7 @@ test_that("regenerating gives identical bytes, and the check passes", {
     repo = proj
   ))
   text <- rawToChar(first)
-  for (absent in c("dctools_version", "timestamp", "run_id", "sha")) {
+  for (absent in c("dctools_version", "timestamp", "run_id", "\"sha\"")) {
     expect_false(grepl(absent, text, fixed = TRUE), info = absent)
   }
 })
@@ -461,9 +472,14 @@ test_that("the review table shows a changed argument against the approved baseli
     repo = proj
   )
   table <- lock_review_table(now, baseline = baseline)
+  expect_identical(table[1], "# Computation lock review")
   expect_identical(
-    table[1],
-    "| Decision | Target | Location | Setting | Value or expression | Status | Change |"
+    table[3:5],
+    c(
+      "## Not in a decision document",
+      "",
+      "| Decision | Target | Location | Setting | Value or expression | Status | Change |"
+    )
   )
   expect_true(
     "| D3 | cohort | _targets.R:5 | min_age | 21 | literal | changed: 18 -> 21 |" %in%

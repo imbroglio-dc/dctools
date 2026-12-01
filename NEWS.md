@@ -1,5 +1,21 @@
 # dctools (development version)
 
+* **Lock schema 2, part 2** (decided-settings design, sections 3.5 item 5
+  and 3.6). Each linked target's lock entry lists the project functions
+  its command depends on, transitively (`codetools::findGlobals()`,
+  counting functions passed as values), each with file, line and the
+  SHA-256 of its parse without source references, so a changed rule or
+  helper body changes the lock and formatting does not. A project
+  function the lock relies on that is defined twice is an error
+  (`dctools_lock_ambiguous_function`). Calls outside the project and base
+  R without `pkg::` are listed per function as `unnamespaced`, and are
+  `unresolved: unnamespaced` in a linked target's own command. A decided
+  rule that no applying target depends on is a `no_target` coverage item.
+  `lock_review_table()` groups rows by decision document, shows function
+  hashes (`changed` against the baseline) and settings at their chunk's
+  line, and appends the requirements file (`requirements`, audit
+  AUD-024). `codetools` joins Imports.
+
 * **Lock schema 2, part 1** (decided-settings design, section 3.5; audit
   AUD-001, AUD-002, AUD-003). `computation_lock()` and friends gain
   `documents` (default: `decision_documents` in
