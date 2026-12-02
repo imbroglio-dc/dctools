@@ -238,7 +238,7 @@ test_that("schema 2 resolves decision chunks and derives links and coverage", {
       ""
     ),
     c(
-      "args no_target ",
+      "args no_target no args target",
       "coverage no_target rule check_egfr is not a project function"
     )
   )
@@ -779,7 +779,7 @@ test_that("a function the lock relies on, defined twice, is an error", {
     "to_mgdl (code/functions/again.R:1, code/functions/rules.R:6)",
     fixed = TRUE
   )
-  # A duplicate the lock does not rely on is not an error.
+  # A duplicate the lock does not rely on is an error too.
   writeLines(
     "unused_helper <- function() 1",
     file.path(proj, "code", "functions", "again.R")
@@ -787,6 +787,23 @@ test_that("a function the lock relies on, defined twice, is an error", {
   writeLines(
     "unused_helper <- function() 2",
     file.path(proj, "code", "functions", "again2.R")
+  )
+  doc_lock_commit(proj)
+  err <- expect_error(
+    computation_lock(script = "_targets.R", repo = proj),
+    class = "dctools_lock_ambiguous_function"
+  )
+  expect_match(
+    conditionMessage(err),
+    "unused_helper (code/functions/again.R:1, code/functions/again2.R:1)",
+    fixed = TRUE
+  )
+  # Vendored code is not project code.
+  file.remove(file.path(proj, "code", "functions", "again2.R"))
+  dir.create(file.path(proj, "renv"))
+  writeLines(
+    "unused_helper <- function() 3",
+    file.path(proj, "renv", "activate.R")
   )
   doc_lock_commit(proj)
   expect_type(computation_lock(script = "_targets.R", repo = proj), "list")
@@ -907,4 +924,121 @@ test_that("the review table groups by document and shows hashes, coverage and re
     table[req + 2:4],
     c("```yaml", "decision_documents:", "  - docs/sap/sap.qmd")
   )
+})
+# Review follow-ups (2026-12-01) ------------------------------------------------------
+
+test_that("a function hash does not depend on the R version that serialized it", {
+  # Computed under R 4.5.3 and R 4.6.1, which write different serialization
+  # headers; the hash drops the header, so both give this value.
+  expr <- parse(
+    text = "function(x, y = 2) { z <- stats::median(x); z + y }",
+    keep.source = FALSE
+  )[[1]]
+  expect_identical(
+    .function_sha256(expr),
+    "d82e52f6b3ddbee1410efe4810f818afcc459df91cb9535c706e283699057628"
+  )
+})
+
+test_that("the S3 methods a generic dispatches to are hashed with it", {
+  skip_doc_lock()
+  proj <- hash_fixture(
+    body = "d$creat <- to_mgdl(d$creat, divisor); attr(d, 'shown') <- format(d)"
+  )
+  methods_r <- file.path(proj, "code", "functions", "methods.R")
+  writeLines("format.creat_frame <- function(x, ...) 'creat'", methods_r)
+  doc_lock_commit(proj)
+  lock <- computation_lock(script = "_targets.R", repo = proj)
+  fns <- entries_of(lock, "creatinine_units", "creat_mgdl")[[1]]$functions
+  expect_identical(
+    vapply(fns, `[[`, "", "name"),
+    c("creatinine_units", "format.creat_frame", "to_mgdl")
+  )
+  # Editing the method changes the lock.
+  write_computation_lock(script = "_targets.R", repo = proj)
+  writeLines("format.creat_frame <- function(x, ...) 'mg/dL'", methods_r)
+  expect_error(
+    check_computation_lock(script = "_targets.R", repo = proj),
+    "function format.creat_frame: changed",
+    fixed = TRUE
+  )
+})
+
+test_that("default-package functions passed by value and project globals are listed", {
+  skip_doc_lock()
+  proj <- hash_fixture(
+    body = "d$creat <- to_mgdl(d$creat, divisor) * vapply(list(1), median, 1) * scale_factor"
+  )
+  writeLines(
+    "scale_factor <- 2",
+    file.path(proj, "code", "functions", "constants.R")
+  )
+  doc_lock_commit(proj)
+  lock <- computation_lock(script = "_targets.R", repo = proj)
+  fns <- entries_of(lock, "creatinine_units", "creat_mgdl")[[1]]$functions
+  rule <- Filter(function(f) identical(f$name, "creatinine_units"), fns)[[1]]
+  expect_identical(as.character(rule$unnamespaced), "median")
+  expect_identical(as.character(rule$globals), "scale_factor")
+  table <- lock_review_table(lock, repo = proj)
+  expect_true(any(grepl(
+    "unnamespaced: median; reads globals: scale_factor",
+    table,
+    fixed = TRUE
+  )))
+})
+
+test_that("a decided counts chunk that nothing reads is a coverage item, with no rule needed", {
+  skip_doc_lock()
+  proj <- doc_lock_fixture()
+  cat(
+    "",
+    "```{r}",
+    "#| label: cohort_counts",
+    "#| kind: counts",
+    "#| status: decided",
+    "#| decided-by: B. Owner",
+    "#| decided-on: 2026-11-21",
+    "#| authority: PI",
+    "#| as-of: 2026-11-01",
+    "cohort_counts <- list(n = 120)",
+    "```",
+    file = file.path(proj, "docs", "sap", "sap.qmd"),
+    sep = "\n",
+    append = TRUE
+  )
+  doc_lock_commit(proj)
+  lock <- computation_lock(script = "_targets.R", repo = proj)
+  e <- entries_of(lock, "cohort_counts")
+  expect_length(e, 1L)
+  expect_identical(e[[1]]$call_status, "no_target")
+  expect_identical(e[[1]]$reason, "no args target")
+})
+
+test_that("given links add to the derived ones in the lock", {
+  skip_doc_lock()
+  proj <- doc_lock_fixture()
+  lock <- computation_lock(
+    links = data.frame(
+      decision_id = c("creatinine_units", "creatinine_units"),
+      decision_status = "decided",
+      target = c("creat_mgdl", "ckd"),
+      role = c("other", "args"),
+      stringsAsFactors = FALSE
+    ),
+    script = "_targets.R",
+    repo = proj
+  )
+  # The derived pair keeps its role; the new pair is added; the derived
+  # links of other decisions stay.
+  expect_identical(
+    vapply(
+      entries_of(lock, "creatinine_units", "creat_mgdl"),
+      `[[`,
+      "",
+      "role"
+    ),
+    "applies"
+  )
+  expect_length(entries_of(lock, "creatinine_units", "ckd"), 1L)
+  expect_length(entries_of(lock, "primary_model", "fit"), 1L)
 })

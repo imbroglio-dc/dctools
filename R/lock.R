@@ -445,7 +445,12 @@
 # without source references. Every definition is kept, in file order.
 .project_function_defs <- function(repo = ".") {
   defs <- list()
-  for (path in sort(.project_r_files(repo))) {
+  files <- .project_r_files(repo)
+  # Vendored code (renv, packrat) is not project code.
+  rel <- vapply(files, .repo_relative, "", root = repo, USE.NAMES = FALSE)
+  files <- files[!grepl("^(\\./)?(renv|packrat)/", rel)]
+  globals <- character(0)
+  for (path in sort(files)) {
     with_src <- tryCatch(parse(path, keep.source = TRUE), error = function(e) {
       NULL
     })
@@ -469,9 +474,12 @@
           line = as.integer(refs[[i]][1]),
           expr = e[[3]]
         )
+      } else if (.is_assignment(e)) {
+        globals <- c(globals, as.character(e[[2]]))
       }
     }
   }
+  attr(defs, "globals") <- unique(globals)
   defs
 }
 
@@ -482,11 +490,14 @@
     is.name(e[[2]])
 }
 
-# The first definition of each project function, by name, with its SHA-256,
-# the project functions it refers to (called, or passed as a value) and the
-# calls it makes to functions outside the project and outside base R without
-# `pkg::`. A closure is made from each parsed `function` literal for
-# codetools; making it runs none of the body.
+# The first definition of each project function, by name, with its SHA-256;
+# the project functions it refers to (called or passed as a value, plus the
+# project S3 methods `<name>.<class>` of each name it refers to); the
+# functions outside the project and outside base R it uses without `pkg::`
+# (called, or a default-package function passed as a value); and the project
+# globals it reads (top-level non-function assignments in project code). A
+# closure is made from each parsed `function` literal for codetools; making
+# it runs none of the body.
 .project_functions <- function(defs) {
   out <- list()
   for (d in defs) {
@@ -495,20 +506,62 @@
     }
   }
   project <- names(out)
+  project_globals <- setdiff(attr(defs, "globals"), project)
   base_names <- ls(baseenv(), all.names = TRUE)
+  default_fns <- .default_package_functions()
   for (nm in project) {
     g <- .code_globals(eval(out[[nm]]$expr, baseenv()))
+    refs <- c(g$functions, g$variables)
     out[[nm]]$deps <- sort(
-      intersect(c(g$functions, g$variables), project),
+      setdiff(
+        union(intersect(refs, project), .s3_methods(refs, project)),
+        nm
+      ),
       method = "radix"
     )
     out[[nm]]$unnamespaced <- sort(
-      setdiff(g$functions, c(project, base_names)),
+      union(
+        setdiff(g$functions, c(project, base_names)),
+        setdiff(intersect(g$variables, default_fns), c(project, base_names))
+      ),
+      method = "radix"
+    )
+    out[[nm]]$globals <- sort(
+      intersect(g$variables, project_globals),
       method = "radix"
     )
     out[[nm]]$sha256 <- .function_sha256(out[[nm]]$expr)
   }
   out
+}
+
+# Project functions that are S3 methods of any of `names`: `<name>.<class>`.
+# A generic dispatches to them without naming them, so whatever reaches the
+# generic depends on them. Over-inclusive by design (a dotted name that is not
+# a method is included too), which only adds hashes.
+.s3_methods <- function(names, project) {
+  names <- unique(names)
+  if (!length(names) || !length(project)) {
+    return(character(0))
+  }
+  hit <- vapply(
+    project,
+    function(p) any(startsWith(p, paste0(names, "."))),
+    logical(1)
+  )
+  project[hit]
+}
+
+# The exported functions of R's default packages, which a function can pass
+# by value (lapply(x, median)) without `pkg::`. A fixed set rather than the
+# session's search path, so the lock does not depend on the session.
+.default_package_functions <- function() {
+  pkgs <- c("stats", "utils", "methods", "graphics", "grDevices")
+  unique(unlist(lapply(pkgs, function(p) {
+    ns <- asNamespace(p)
+    ex <- getNamespaceExports(ns)
+    ex[vapply(ex, function(x) is.function(get(x, envir = ns)), logical(1))]
+  })))
 }
 
 .code_globals <- function(f) {
@@ -517,12 +570,16 @@
 }
 
 # The hash of a parsed function: the expression as parsed without source
-# references, serialized (version 3), so comments, spacing and line breaks do
-# not change it and deparse() plays no part. It is not required to agree
-# across R versions.
+# references, serialized (version 3) with the header dropped, so comments,
+# spacing and line breaks do not change it, deparse() plays no part, and
+# neither does the R version that wrote the header. The version 3 header is
+# "X\n", three 4-byte integers (format, writer and reader R versions), the
+# native encoding's length and the encoding.
 .function_sha256 <- function(expr) {
+  bytes <- serialize(expr, NULL, version = 3L)
+  enc_len <- readBin(bytes[15:18], "integer", size = 4L, endian = "big")
   digest::digest(
-    serialize(expr, NULL, version = 3L),
+    bytes[-seq_len(18L + enc_len)],
     algo = "sha256",
     serialize = FALSE
   )
@@ -543,7 +600,11 @@
 # code: those it calls or names, then theirs.
 .command_dependencies <- function(expr, ctx) {
   g <- .command_globals(expr)
-  todo <- intersect(c(g$functions, g$variables), names(ctx$functions))
+  refs <- c(g$functions, g$variables)
+  todo <- union(
+    intersect(refs, names(ctx$functions)),
+    .s3_methods(refs, names(ctx$functions))
+  )
   seen <- character(0)
   while (length(todo)) {
     nm <- todo[1]
@@ -565,7 +626,8 @@
       file = f$file,
       line = f$line,
       sha256 = f$sha256,
-      unnamespaced = I(f$unnamespaced)
+      unnamespaced = I(f$unnamespaced),
+      globals = I(f$globals)
     )
   })
 }
@@ -596,23 +658,12 @@
   ))
 }
 
-# A project function the lock relies on (hashed for a linked target, or
-# classified as `function`) that is defined more than once is an error: the
-# lock cannot tell which definition runs.
-.check_ambiguous_functions <- function(entries, defs) {
-  used <- unique(unlist(lapply(entries, function(e) {
-    c(
-      vapply(e$functions, `[[`, "", "name"),
-      vapply(
-        Filter(function(a) identical(a$status, "function"), e$arguments),
-        `[[`,
-        "",
-        "expression"
-      )
-    )
-  })))
+# A function name defined more than once anywhere in project code is an
+# error, whether or not the lock uses it: the lock cannot tell which
+# definition runs, and neither can a reader.
+.check_ambiguous_functions <- function(defs) {
   names_all <- vapply(defs, `[[`, "", "name")
-  twice <- intersect(used, unique(names_all[duplicated(names_all)]))
+  twice <- unique(names_all[duplicated(names_all)])
   if (!length(twice)) {
     return(invisible(TRUE))
   }
@@ -775,9 +826,10 @@
 #' `tar_target(<name>, ...)` (`location: null` for targets defined another
 #' way).
 #'
-#' Coverage is recorded as entries too. A decided decision or check chunk
-#' gets a `no_target` entry (role `"coverage"`, with a `reason`) when it has
-#' no args target, when its `rule` names no project function, or when no
+#' Coverage is recorded as entries too. A decided decision, check or counts
+#' chunk gets a `no_target` entry (role `"coverage"`, with a `reason`) when
+#' it has no args target, when its `rule` names no project function (a
+#' decision or check chunk that names no rule gets one too), or when no
 #' target passes its args target on. A decided chunk whose args target is
 #' applied, but by no target that depends on its `rule`, gets a `no_target`
 #' entry too.
@@ -799,20 +851,29 @@
 #'
 #' **Function hashes.** Each linked target's entry lists, in `functions`, the
 #' project functions its command depends on, transitively within project
-#' code, each as `name`, `file`, `line` and `sha256`. Dependencies come from
-#' `codetools::findGlobals()` on each definition, counting the functions it
-#' calls and the variables that name project functions (a rule passed as a
-#' value, as in `apply_rule(rule, ...)`). The hash is taken over the
-#' definition parsed without source references and serialized (version 3),
-#' so comments, spacing and line breaks do not change it; it is not required
-#' to agree across R versions. A project function the lock relies on that is
-#' defined more than once is an error of class
-#' `dctools_lock_ambiguous_function`.
+#' code, each as `name`, `file`, `line`, `sha256`, `unnamespaced` and
+#' `globals`. Dependencies come from `codetools::findGlobals()` on each
+#' definition, counting the functions it calls and the variables that name
+#' project functions (a rule passed as a value, as in
+#' `apply_rule(rule, ...)`). A name reached this way also brings in every
+#' project function named `<name>.<class>`, the S3 methods a generic
+#' dispatches to without naming them. The hash is taken over the definition
+#' parsed without source references and serialized (version 3) with the
+#' serialization header dropped, so comments, spacing, line breaks and the R
+#' version that wrote the header do not change it. Project code is every
+#' committed R file except those under `renv/` or `packrat/`; a function
+#' name defined more than once in it is an error of class
+#' `dctools_lock_ambiguous_function`, whether or not the lock uses the name.
 #'
-#' **Namespacing.** Calls to functions outside the project and outside base
-#' R written without `pkg::` are listed per hashed function as
-#' `unnamespaced`; one in a linked target's own command is an argument
-#' `unresolved` with reason `"unnamespaced"`. Packages are not hashed.
+#' **Namespacing and globals.** Functions outside the project and outside
+#' base R that a hashed function calls without `pkg::`, or passes as a value
+#' when they belong to a default package (`stats`, `utils`, `methods`,
+#' `graphics`, `grDevices`; as in `lapply(x, median)`), are listed as its
+#' `unnamespaced`; an unnamespaced call in a linked target's own command is
+#' an argument `unresolved` with reason `"unnamespaced"`. Project globals a
+#' hashed function reads (names assigned at the top level of project code
+#' other than functions) are listed as its `globals`; their values are not
+#' recorded. Packages are not hashed.
 #'
 #' The lock (schema version 2; [read_computation_lock()] reads 1 and 2) is
 #' JSON with the declared `documents` and entries sorted by decision, target
@@ -832,11 +893,12 @@
 #' requirements file follows, verbatim. The lock acknowledges stated
 #' coverage; static extraction is not proof of runtime behavior.
 #'
-#' @param links `NULL` for the links derived from the decision documents and
-#'   the targets' commands (as [decision_links()] gives them), or a data
-#'   frame with character columns `decision_id`, `decision_status`, `target`
-#'   and `role`, as for [write_run_ledger()], used instead (bind the derived
-#'   links to it to add roles the derivation cannot see).
+#' @param links Links to add to those derived from the decision documents
+#'   and the targets' commands (as [decision_links()] gives them): `NULL`, or
+#'   a data frame with character columns `decision_id`, `decision_status`,
+#'   `target` and `role`, as for [write_run_ledger()]. Given links never
+#'   remove or override a derived one: a given row for a pair the derivation
+#'   has is dropped, and a derived no-target row stays.
 #' @param documents The decision documents, relative to `repo`; `NULL` for
 #'   the `decision_documents` declared in `contracts/requirements.yml`, or
 #'   none when it declares none.
@@ -901,11 +963,10 @@ computation_lock <- function(
   }
   manifest <- .lock_manifest(script, repo)
   commands <- stats::setNames(manifest$command, manifest$name)
-  if (is.null(links)) {
-    links <- .derive_links(index, commands)
-  }
+  links <- .merge_links(.derive_links(index, commands), links)
   rows <- .links_block(links)
   defs <- .project_function_defs(repo)
+  .check_ambiguous_functions(defs)
   ctx <- .lock_context(
     config_data = config_data,
     config_declared = !is.null(config),
@@ -927,7 +988,7 @@ computation_lock <- function(
       location = if (is.null(target)) NULL else locations[[target]]
     )
     if (is.null(target)) {
-      return(c(
+      out <- c(
         entry,
         list(
           call = NULL,
@@ -935,7 +996,13 @@ computation_lock <- function(
           expression = NULL,
           arguments = list()
         )
-      ))
+      )
+      # A no-target row for a chunk of the documents is the derivation's:
+      # the chunk has no args target.
+      if (!is.null(index[[row$decision_id]])) {
+        out$reason <- "no args target"
+      }
+      return(out)
     }
     if (!target %in% names(commands)) {
       return(c(
@@ -962,7 +1029,6 @@ computation_lock <- function(
     .coverage_entries(index, rows, ctx),
     .unlinked_entries(manifest, index, rows, locations)
   )
-  .check_ambiguous_functions(entries, defs)
   entries <- lapply(entries, function(e) {
     chunk <- index[[e$decision_id]]
     e$document <- if (is.null(chunk)) NULL else chunk$document
@@ -1029,7 +1095,8 @@ computation_lock <- function(
   )
 }
 
-# `no_target` coverage entries for decided decision and check chunks: no args
+# `no_target` coverage entries for decided decision, check and counts chunks
+# (a counts chunk need not name a rule): no args
 # target (unless a link row already lists the decision with no target), a
 # `rule` that names no project function, or an args target that no target
 # passes on.
@@ -1052,7 +1119,7 @@ computation_lock <- function(
   for (key in names(index)) {
     chunk <- index[[key]]
     if (
-      !isTRUE(chunk$kind %in% c("decision", "check")) ||
+      !isTRUE(chunk$kind %in% c("decision", "check", "counts")) ||
         !identical(chunk$options$status, "decided")
     ) {
       next
@@ -1063,7 +1130,10 @@ computation_lock <- function(
     }
     rule <- .opt_string(chunk$options, "rule")
     if (is.null(rule)) {
-      out <- c(out, list(.coverage_entry(key, chunk, "no rule named")))
+      # Pinned counts need not name a rule; settings and checks do.
+      if (!identical(chunk$kind, "counts")) {
+        out <- c(out, list(.coverage_entry(key, chunk, "no rule named")))
+      }
     } else if (is.null(ctx$functions[[rule]])) {
       out <- c(
         out,
@@ -1458,11 +1528,17 @@ check_computation_lock <- function(
     row <- base
     row$location <- .lock_loc(f$file, f$line)
     unns <- unlist(f$unnamespaced)
+    glob <- unlist(f$globals)
     value <- paste0(
       "sha256 ",
       substr(f$sha256, 1L, 12L),
       if (length(unns)) {
         paste0("; unnamespaced: ", paste(unns, collapse = ", "))
+      } else {
+        ""
+      },
+      if (length(glob)) {
+        paste0("; reads globals: ", paste(glob, collapse = ", "))
       } else {
         ""
       }

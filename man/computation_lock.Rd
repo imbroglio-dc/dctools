@@ -48,11 +48,12 @@ lock_review_table(
 )
 }
 \arguments{
-\item{links}{\code{NULL} for the links derived from the decision documents and
-the targets' commands (as \code{\link[=decision_links]{decision_links()}} gives them), or a data
-frame with character columns \code{decision_id}, \code{decision_status}, \code{target}
-and \code{role}, as for \code{\link[=write_run_ledger]{write_run_ledger()}}, used instead (bind the derived
-links to it to add roles the derivation cannot see).}
+\item{links}{Links to add to those derived from the decision documents
+and the targets' commands (as \code{\link[=decision_links]{decision_links()}} gives them): \code{NULL}, or
+a data frame with character columns \code{decision_id}, \code{decision_status},
+\code{target} and \code{role}, as for \code{\link[=write_run_ledger]{write_run_ledger()}}. Given links never
+remove or override a derived one: a given row for a pair the derivation
+has is dropped, and a derived no-target row stays.}
 
 \item{config}{\code{NULL}, or the path (relative to \code{repo}) of the YAML file
 whose values \code{config$...} arguments read, at its top level. The values
@@ -130,9 +131,10 @@ listed with \code{target: null}. Commands and descriptions come from
 \verb{tar_target(<name>, ...)} (\code{location: null} for targets defined another
 way).
 
-Coverage is recorded as entries too. A decided decision or check chunk
-gets a \code{no_target} entry (role \code{"coverage"}, with a \code{reason}) when it has
-no args target, when its \code{rule} names no project function, or when no
+Coverage is recorded as entries too. A decided decision, check or counts
+chunk gets a \code{no_target} entry (role \code{"coverage"}, with a \code{reason}) when
+it has no args target, when its \code{rule} names no project function (a
+decision or check chunk that names no rule gets one too), or when no
 target passes its args target on. A decided chunk whose args target is
 applied, but by no target that depends on its \code{rule}, gets a \code{no_target}
 entry too.
@@ -153,20 +155,29 @@ with a reason saying so.
 
 \strong{Function hashes.} Each linked target's entry lists, in \code{functions}, the
 project functions its command depends on, transitively within project
-code, each as \code{name}, \code{file}, \code{line} and \code{sha256}. Dependencies come from
-\code{codetools::findGlobals()} on each definition, counting the functions it
-calls and the variables that name project functions (a rule passed as a
-value, as in \code{apply_rule(rule, ...)}). The hash is taken over the
-definition parsed without source references and serialized (version 3),
-so comments, spacing and line breaks do not change it; it is not required
-to agree across R versions. A project function the lock relies on that is
-defined more than once is an error of class
-\code{dctools_lock_ambiguous_function}.
+code, each as \code{name}, \code{file}, \code{line}, \code{sha256}, \code{unnamespaced} and
+\code{globals}. Dependencies come from \code{codetools::findGlobals()} on each
+definition, counting the functions it calls and the variables that name
+project functions (a rule passed as a value, as in
+\code{apply_rule(rule, ...)}). A name reached this way also brings in every
+project function named \verb{<name>.<class>}, the S3 methods a generic
+dispatches to without naming them. The hash is taken over the definition
+parsed without source references and serialized (version 3) with the
+serialization header dropped, so comments, spacing, line breaks and the R
+version that wrote the header do not change it. Project code is every
+committed R file except those under \verb{renv/} or \verb{packrat/}; a function
+name defined more than once in it is an error of class
+\code{dctools_lock_ambiguous_function}, whether or not the lock uses the name.
 
-\strong{Namespacing.} Calls to functions outside the project and outside base
-R written without \verb{pkg::} are listed per hashed function as
-\code{unnamespaced}; one in a linked target's own command is an argument
-\code{unresolved} with reason \code{"unnamespaced"}. Packages are not hashed.
+\strong{Namespacing and globals.} Functions outside the project and outside
+base R that a hashed function calls without \verb{pkg::}, or passes as a value
+when they belong to a default package (\code{stats}, \code{utils}, \code{methods},
+\code{graphics}, \code{grDevices}; as in \code{lapply(x, median)}), are listed as its
+\code{unnamespaced}; an unnamespaced call in a linked target's own command is
+an argument \code{unresolved} with reason \code{"unnamespaced"}. Project globals a
+hashed function reads (names assigned at the top level of project code
+other than functions) are listed as its \code{globals}; their values are not
+recorded. Packages are not hashed.
 
 The lock (schema version 2; \code{\link[=read_computation_lock]{read_computation_lock()}} reads 1 and 2) is
 JSON with the declared \code{documents} and entries sorted by decision, target
