@@ -24,6 +24,7 @@ primary_model_args <- list(
 ```{r}
 #| label: secondary_model
 #| status: open
+#| authority: PI
 #| rule: fit_secondary
 secondary_model_args <- list()
 ```

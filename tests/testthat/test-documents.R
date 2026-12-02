@@ -425,7 +425,7 @@ test_that("open items come from non-decided chunks and kind: open chunks", {
     items$source,
     c("decision", "open", "open", "decision", "open")
   )
-  expect_identical(items$owner, c("PI", "data manager", "PI", NA, "PI"))
+  expect_identical(items$owner, c("PI", "data manager", "PI", "PI", "PI"))
   expect_identical(
     items$disposition,
     c(
@@ -584,4 +584,112 @@ test_that("decision_links() derives args and applies links from the commands", {
     c("decision_id", "decision_status", "target", "role")
   )
   expect_length(.links_block(links), nrow(links))
+})
+# Review follow-ups (2026-12-01) ------------------------------------------------------
+
+test_that("a decision chunk whose options are not valid YAML is an error naming its line", {
+  skip_if_not_installed("yaml")
+  doc <- chunk_doc(c(decided, "authority: [a"), "k_args <- list(cut = 60)")
+  for (f in list(decision_summary, read_open_items)) {
+    err <- expect_error(f(doc), class = "dctools_decision_options_error")
+    expect_match(
+      conditionMessage(err),
+      paste0(doc, ":3: decision k: the #| options are not valid YAML"),
+      fixed = TRUE
+    )
+  }
+})
+
+test_that("a decision or check chunk not yet decided needs an authority", {
+  skip_if_not_installed("yaml")
+  doc <- chunk_doc(
+    c("label: k", "status: proposed"),
+    "k_args <- list(cut = 60)"
+  )
+  err <- expect_error(
+    read_open_items(doc),
+    class = "dctools_decision_body_error"
+  )
+  expect_match(
+    conditionMessage(err),
+    "(k): a decision not yet decided needs authority",
+    fixed = TRUE
+  )
+  doc <- chunk_doc(
+    c("label: k", "status: proposed", "authority: PI"),
+    "k_args <- list(cut = 60)"
+  )
+  expect_identical(read_open_items(doc)$owner, "PI")
+})
+
+test_that("a decided counts chunk with no args target has a no-target link", {
+  skip_if_not_installed("yaml")
+  doc <- chunk_doc(
+    c(
+      "label: k",
+      "kind: counts",
+      "status: decided",
+      "decided-by: A. Analyst",
+      "decided-on: 2026-11-17",
+      "authority: analyst",
+      "as-of: 2026-11-01"
+    ),
+    "k <- list(n = 120)"
+  )
+  links <- .derive_links(.decision_chunk_index(doc), character(0))
+  expect_identical(links$decision_id, "k")
+  expect_identical(links$target, NA_character_)
+})
+
+test_that("given links add to the derived ones and never remove or override one", {
+  derived <- data.frame(
+    decision_id = c("a", "a", "b"),
+    decision_status = "decided",
+    target = c("a_args", "fit", NA),
+    role = c("args", "applies", "args"),
+    stringsAsFactors = FALSE
+  )
+  given <- data.frame(
+    decision_id = c("a", "b", "c"),
+    target = c("fit", "clean", "other"),
+    role = c("args", "applies", "args"),
+    stringsAsFactors = FALSE
+  )
+  out <- .merge_links(derived, given)
+  # The derived (a, fit) row keeps its role; (b, clean) and (c, other) are
+  # added; b's no-target row stays.
+  expect_identical(
+    paste(out$decision_id, out$target, out$role),
+    c(
+      "a a_args args",
+      "a fit applies",
+      "b NA args",
+      "b clean applies",
+      "c other args"
+    )
+  )
+  expect_identical(.merge_links(derived, NULL), derived)
+  expect_identical(nrow(.merge_links(NULL, given)), 3L)
+  expect_error(
+    .merge_links(derived, data.frame(decision_id = "a")),
+    "needs columns"
+  )
+})
+
+test_that("chunks not yet decided are listed for the run ledger", {
+  skip_if_not_installed("yaml")
+  doc <- chunk_doc(
+    c("label: k", "status: proposed", "authority: PI"),
+    "k_args <- list(cut = 60)"
+  )
+  u <- .undecided_chunks(.decision_chunk_index(doc))
+  expect_length(u, 1L)
+  expect_identical(
+    u[[1]][c("decision_id", "line", "status")],
+    list(
+      decision_id = "k",
+      line = 3L,
+      status = "proposed"
+    )
+  )
 })
