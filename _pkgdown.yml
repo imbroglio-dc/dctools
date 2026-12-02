@@ -65,6 +65,7 @@ reference:
       - decision_summary
       - read_open_items
       - apply_rule
+      - check_parity
   - title: Clinical formulas
     contents:
       - ckd_epi_2021
