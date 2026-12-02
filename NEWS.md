@@ -1,3 +1,16 @@
+# dctools 0.2.2
+
+* **New: `check_parity()`**, the parity line of a decided decision-workbook
+  section. It compares the workbook's inline result with the rule function's
+  output (typically `apply_rule()`) by the key columns `by`: same columns
+  (or the `cols` given), same column kinds (integer and double are one kind),
+  same keys, each present and unique, and equal values (`NA` equals `NA`,
+  doubles within a relative tolerance, factors by label). On agreement it
+  returns a `dctools_parity` object that prints one line with the row count
+  masked. On disagreement it raises `dctools_parity_mismatch` listing each
+  kind of difference with counts from 1 to `threshold - 1` masked; nothing
+  printed or raised holds a value or a key.
+
 # dctools 0.2.1
 
 * **Decided settings: the owner's decisions of 2026-12-01** (decided-settings
