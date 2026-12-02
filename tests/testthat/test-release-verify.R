@@ -113,17 +113,57 @@ test_that("a changed approved artifact fails V1", {
 
 test_that("a blocker not accepted fails V4; accepting it with a rationale passes", {
   skip_verify()
-  fx <- verify_fixture(blockers = list(blocker("check:known_answer_checked"), blocker("item:DATA-012")))
+  fx <- verify_fixture(blockers = list(blocker("check:known_answer_checked"), blocker("item:lab_unit_field")))
   none <- verify(fx, list(review(fx)))
   expect_identical(status(none, "V4"), "FAIL")
-  expect_setequal(details(none, "V4"), c("check:known_answer_checked: not accepted", "item:DATA-012: not accepted"))
+  expect_setequal(details(none, "V4"), c("check:known_answer_checked: not accepted", "item:lab_unit_field: not accepted"))
   bare <- verify(fx, list(review(fx, body = approval_body(fx, list(
-    list("check:known_answer_checked", ""), list("item:DATA-012", "Duplicate timestamp affects no count.")
+    list("check:known_answer_checked", ""), list("item:lab_unit_field", "Duplicate timestamp affects no count.")
   )))))
   expect_identical(details(bare, "V4"), "check:known_answer_checked: accepted without a rationale")
   ok <- verify(fx, list(review(fx, body = approval_body(fx, list(
-    list("check:known_answer_checked", "Covered by the audit tests."), list("item:DATA-012", "Affects no count.")
+    list("check:known_answer_checked", "Covered by the audit tests."), list("item:lab_unit_field", "Affects no count.")
   )))))
+  expect_identical(attr(ok, "verdict"), "PASS")
+})
+
+test_that("an accepted_limitation item blocks until an accept: entry clears it", {
+  skip_verify()
+  # The blocker the checklist builds for an open chunk whose disposition is
+  # accepted_limitation.
+  checklist <- .release_checklist(
+    receipts = list(),
+    requirements = list(data = list(), problems = character(0)),
+    unresolved = list(
+      items = list(list(
+        id = "data_agreement_amendment",
+        title = "Pending data agreement amendment",
+        owner = "PI",
+        disposition = "accepted_limitation",
+        source = "open",
+        location = "docs/sap/sap.qmd:5"
+      )),
+      documents = "docs/sap/sap.qmd",
+      problems = character(0)
+    ),
+    audit = data.frame(check = character(0), status = character(0)),
+    deliverables_missing = character(0),
+    repo = withr::local_tempdir(),
+    plan_tag = "plan-v1"
+  )
+  expect_identical(
+    vapply(checklist$blockers, `[[`, "", "id"),
+    "item:data_agreement_amendment"
+  )
+  expect_false(checklist$blockers[[1]]$nonwaivable)
+  fx <- verify_fixture(blockers = checklist$blockers)
+  none <- verify(fx, list(review(fx)))
+  expect_identical(status(none, "V4"), "FAIL")
+  expect_identical(details(none, "V4"), "item:data_agreement_amendment: not accepted")
+  ok <- verify(fx, list(review(fx, body = approval_body(fx, list(
+    list("item:data_agreement_amendment", "The amendment does not change any reported count.")
+  )))))
+  expect_identical(status(ok, "V4"), "PASS")
   expect_identical(attr(ok, "verdict"), "PASS")
 })
 
@@ -131,11 +171,11 @@ test_that("a nonwaivable blocker fails V4 even when accepted, and unknown accept
   skip_verify()
   fx <- verify_fixture(blockers = list(blocker("inputs:unidentified", nonwaivable = TRUE)))
   result <- verify(fx, list(review(fx, body = approval_body(fx, list(
-    list("inputs:unidentified", "We know the inputs."), list("item:NOPE-1", "?")
+    list("inputs:unidentified", "We know the inputs."), list("item:no_such_item", "?")
   )))))
   expect_identical(status(result, "V4"), "FAIL")
   expect_true("inputs:unidentified: nonwaivable and cannot be accepted" %in% details(result, "V4"))
-  expect_true("item:NOPE-1: accepted but not a blocker in the checklist" %in% details(result, "V4"))
+  expect_true("item:no_such_item: accepted but not a blocker in the checklist" %in% details(result, "V4"))
 })
 
 test_that("a non-evidence change or a merge between A and E fails V2", {
@@ -179,10 +219,10 @@ test_that("the approval must be the approver's latest decisive review, of E, nam
 
 test_that("the template's block, once filled in, verifies", {
   skip_verify()
-  fx <- verify_fixture(blockers = list(blocker("item:DATA-012"), blocker("deliverable:missing", nonwaivable = TRUE)))
+  fx <- verify_fixture(blockers = list(blocker("item:lab_unit_field"), blocker("deliverable:missing", nonwaivable = TRUE)))
   lines <- release_approval_template(rid, repo = fx$proj)
   expect_true(paste0("manifest: ", fx$digest) %in% lines)
-  expect_true("#  - id: item:DATA-012" %in% lines)
+  expect_true("#  - id: item:lab_unit_field" %in% lines)
   expect_false(any(grepl("^#  - id: deliverable:missing", lines)))
   expect_true(any(grepl("Nonwaivable blockers", lines)))
   filled <- sub("^#  - id: ", "  - id: ", lines)
@@ -207,7 +247,7 @@ fake_github <- function(fx, reviews) {
 
 test_that("verify_release_pr fails CI on a failing verdict", {
   skip_verify()
-  fx <- verify_fixture(blockers = list(blocker("item:DATA-012")))
+  fx <- verify_fixture(blockers = list(blocker("item:lab_unit_field")))
   out <- utils::capture.output(err <- expect_error(
     verify_release_pr(rid, 7, slug = "o/r", repo = fx$proj, fetch = fake_github(fx, list(review(fx)))),
     class = "dctools_release_unverified"
@@ -243,7 +283,7 @@ test_that("the approval archive is the review verbatim, and a later edit or dism
 
 test_that("a release that does not verify is not archived", {
   skip_verify()
-  fx <- verify_fixture(blockers = list(blocker("item:DATA-012")))
+  fx <- verify_fixture(blockers = list(blocker("item:lab_unit_field")))
   expect_error(
     archive_release_approval(rid, 7, slug = "o/r", repo = fx$proj, fetch = fake_github(fx, list(review(fx)))),
     class = "dctools_release_unverified"

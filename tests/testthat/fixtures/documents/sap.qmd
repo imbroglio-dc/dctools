@@ -5,13 +5,13 @@ title: "Statistical analysis plan (synthetic fixture)"
 ## Primary model
 
 ```{r}
-#| label: SAP-007
+#| label: primary_model
 #| status: decided
 #| decided-by: B. Owner
 #| decided-on: 2026-11-20
 #| authority: PI
 #| rule: fit_primary
-sap_007_args <- list(
+primary_model_args <- list(
   model = list(formula = "y ~ a + x1", family = "binomial"),
   learners = c("SL.glm", "SL.mean"),
   trim = NULL,
@@ -22,19 +22,19 @@ sap_007_args <- list(
 ## Secondary model
 
 ```{r}
-#| label: SAP-012
+#| label: secondary_model
 #| status: open
 #| rule: fit_secondary
-sap_012_args <- list()
+secondary_model_args <- list()
 ```
 
 ## Open items
 
 ```{r}
-#| label: open-items
+#| label: data_agreement_amendment
 #| kind: open
-open_items <- list(
-  list(question = "Pending data agreement amendment", owner = "PI",
-       disposition = "accepted_limitation")
+data_agreement_amendment <- list(
+  question = "Pending data agreement amendment", owner = "PI",
+  disposition = "accepted_limitation"
 )
 ```

@@ -19,19 +19,28 @@ lock_arg <- function(
   .lock_argument(str2lang(text), "x", 1L, ctx)
 }
 
-test_that("arguments are classified as literal, config, reference or unresolved", {
+test_that("arguments are classified as literal, reference or unresolved", {
   expect_identical(lock_arg("18")$value, 18)
   expect_identical(lock_arg("-0.5")$value, -0.5)
   expect_identical(lock_arg("'adults'")$value, "adults")
   expect_identical(lock_arg("c(TRUE, FALSE)")$value, c(TRUE, FALSE))
   expect_identical(lock_arg("NULL")$status, "literal")
   expect_identical(lock_arg("NA")$status, "literal")
+  # The config is retired as a settings channel: a value read from it is
+  # unresolved, with its key and value.
   cfg <- lock_arg("config$window$days")
   expect_identical(
-    cfg[c("status", "config_key", "value")],
-    list(status = "config", config_key = "window.days", value = 28L)
+    cfg[c("status", "reason", "config_key", "value")],
+    list(
+      status = "unresolved",
+      reason = "config",
+      config_key = "window.days",
+      value = 28L
+    )
   )
-  expect_identical(lock_arg("config[['window']][['days']]")$value, 28L)
+  cfg2 <- lock_arg("config[['window']][['days']]")
+  expect_identical(cfg2[c("status", "reason")], list(status = "unresolved", reason = "config"))
+  expect_identical(cfg2$value, 28L)
   expect_identical(lock_arg("raw_admissions")$status, "reference")
   expect_null(lock_arg("raw_admissions")$resolved_by)
   expect_identical(lock_arg("list()")$value, list())
@@ -163,14 +172,19 @@ test_that("a config key is never guessed", {
     missing[c("status", "reason", "config_key")],
     list(
       status = "unresolved",
-      reason = "config key not found",
+      reason = "config",
       config_key = "window.hours"
     )
   )
+  expect_false("value" %in% names(missing))
   undeclared <- lock_arg("config$window$days", config = NULL, declared = FALSE)
-  expect_identical(undeclared$reason, "no config file declared")
-  expect_null(undeclared$value)
-  expect_identical(lock_arg("settings$window$days")$status, "unresolved")
+  expect_identical(undeclared$reason, "config")
+  expect_false("value" %in% names(undeclared))
+  # A key present with a null value keeps the null.
+  null_value <- lock_arg("config$window$days", config = list(window = list(days = NULL)))
+  expect_true("value" %in% names(null_value))
+  expect_null(null_value$value)
+  expect_identical(lock_arg("settings$window$days")$reason, "expression")
 })
 
 test_that("only a call to a function by name is read", {
@@ -244,7 +258,7 @@ lock_fixture <- function(env = parent.frame()) {
 
 lock_links <- function() {
   data.frame(
-    decision_id = c("D3", "D1", "D2", "D4", "D5"),
+    decision_id = c("cohort_inclusion", "model_form", "outcome_model", "stale_link", "unwired_decision"),
     decision_status = "approved",
     target = c("cohort", "model", "fit", "gone", NA),
     role = "args",
@@ -269,10 +283,10 @@ test_that("the lock records each linked target's call, arguments and location", 
   expect_identical(lock$documents, I(character(0)))
   expect_identical(
     vapply(lock$entries, `[[`, "", "decision_id"),
-    c("D1", "D2", "D3", "D4", "D5")
+    c("cohort_inclusion", "model_form", "outcome_model", "stale_link", "unwired_decision")
   )
 
-  cohort <- entry_of(lock, "D3")
+  cohort <- entry_of(lock, "cohort_inclusion")
   expect_identical(cohort$location, list(file = "_targets.R", line = 5L))
   expect_identical(cohort$call, "build_cohort")
   args <- cohort$arguments
@@ -281,7 +295,7 @@ test_that("the lock records each linked target's call, arguments and location", 
     c(
       "reference",
       "literal",
-      "config",
+      "unresolved",
       "unresolved",
       "literal",
       "literal",
@@ -293,11 +307,14 @@ test_that("the lock records each linked target's call, arguments and location", 
     args[[2]][c("name", "value")],
     list(name = "min_age", value = 18)
   )
-  expect_identical(args[[3]]$value, 28L)
+  expect_identical(
+    args[[3]][c("name", "reason", "config_key", "value")],
+    list(name = "window_days", reason = "config", config_key = "window.days", value = 28L)
+  )
   expect_identical(args[[4]]$expression, "setdiff(1:3, 2)")
 
-  expect_identical(entry_of(lock, "D1")$call_status, "unsupported")
-  fit <- entry_of(lock, "D2")
+  expect_identical(entry_of(lock, "model_form")$call_status, "unsupported")
+  fit <- entry_of(lock, "outcome_model")
   expect_identical(fit$call, "stats::glm")
   expect_identical(fit$location$line, 13L)
   expect_identical(
@@ -315,9 +332,9 @@ test_that("the lock records each linked target's call, arguments and location", 
   )
   expect_identical(cohort$functions[[1]][c("file", "line")], list(file = "_targets.R", line = 2L))
   expect_match(cohort$functions[[1]]$sha256, "^[0-9a-f]{64}$")
-  expect_identical(entry_of(lock, "D4")$call_status, "missing_target")
-  expect_null(entry_of(lock, "D5")$target)
-  expect_identical(entry_of(lock, "D5")$call_status, "no_target")
+  expect_identical(entry_of(lock, "stale_link")$call_status, "missing_target")
+  expect_null(entry_of(lock, "unwired_decision")$target)
+  expect_identical(entry_of(lock, "unwired_decision")$call_status, "no_target")
 })
 
 test_that("regenerating gives identical bytes, and the check passes", {
@@ -373,7 +390,7 @@ test_that("a hand-edited lock fails the regeneration check", {
   )
   expect_match(
     conditionMessage(err),
-    "D3 / cohort / min_age: changed: 21 -> 18",
+    "cohort_inclusion / cohort / min_age: changed: 21 -> 18",
     fixed = TRUE
   )
 
@@ -430,6 +447,35 @@ test_that("a stale lock fails the check after the code changes", {
   )
 })
 
+test_that("a changed config value is unresolved: config and changes the lock", {
+  skip_lock_fixture()
+  proj <- lock_fixture()
+  write_computation_lock(
+    lock_links(),
+    config = "config/analysis.yml",
+    script = "_targets.R",
+    repo = proj
+  )
+  writeLines(
+    c("window:", "  days: 30"),
+    file.path(proj, "config", "analysis.yml")
+  )
+  err <- expect_error(
+    check_computation_lock(
+      lock_links(),
+      config = "config/analysis.yml",
+      script = "_targets.R",
+      repo = proj
+    ),
+    class = "dctools_lock_mismatch"
+  )
+  expect_match(
+    conditionMessage(err),
+    "cohort_inclusion / cohort / window_days: changed: config$window$days = 28 (config) -> config$window$days = 30 (config)",
+    fixed = TRUE
+  )
+})
+
 test_that("the review table shows a changed argument against the approved baseline", {
   skip_lock_fixture()
   proj <- lock_fixture()
@@ -464,7 +510,7 @@ test_that("the review table shows a changed argument against the approved baseli
   baseline <- read_computation_lock(ref = "plan-v1", repo = proj)
 
   writeLines(lock_targets_script(min_age = 21), file.path(proj, "_targets.R"))
-  links <- lock_links()[lock_links()$decision_id != "D1", ]
+  links <- lock_links()[lock_links()$decision_id != "model_form", ]
   now <- computation_lock(
     links,
     config = "config/analysis.yml",
@@ -482,22 +528,22 @@ test_that("the review table shows a changed argument against the approved baseli
     )
   )
   expect_true(
-    "| D3 | cohort | _targets.R:5 | min_age | 21 | literal | changed: 18 -> 21 |" %in%
+    "| cohort_inclusion | cohort | _targets.R:5 | min_age | 21 | literal | changed: 18 -> 21 |" %in%
       table
   )
   expect_true(
-    "| D3 | cohort | _targets.R:5 | window_days | 28 | config |  |" %in% table
+    "| cohort_inclusion | cohort | _targets.R:5 | window_days | config$window$days = 28 (config) | unresolved |  |" %in% table
   )
   expect_true(
-    "| D3 | cohort | _targets.R:5 | exclude | setdiff(1:3, 2) (expression) | unresolved |  |" %in%
+    "| cohort_inclusion | cohort | _targets.R:5 | exclude | setdiff(1:3, 2) (expression) | unresolved |  |" %in%
       table
   )
   expect_true(
-    "| D3 | cohort | _targets.R:5 | #1 | raw_admissions | reference |  |" %in%
+    "| cohort_inclusion | cohort | _targets.R:5 | #1 | raw_admissions | reference |  |" %in%
       table
   )
-  expect_true(any(grepl("^\\| D1 \\| model \\| .* \\| removed \\|$", table)))
-  expect_true("| D5 | - | unknown | - |  | no_target |  |" %in% table)
+  expect_true(any(grepl("^\\| model_form \\| model \\| .* \\| removed \\|$", table)))
+  expect_true("| unwired_decision | - | unknown | - |  | no_target |  |" %in% table)
 
   # Without a baseline the change column is empty.
   expect_false(any(grepl("changed|added|removed", lock_review_table(now))))

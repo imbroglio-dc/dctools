@@ -13,10 +13,10 @@ read_open_items(documents = NULL, repo = ".")
 \item{repo}{The project root.}
 }
 \value{
-A data frame with columns \code{id}, \code{document}, \code{line}, \code{source}
-(\code{"decision"}, \code{"check"} or \code{"open"}), \code{title}, \code{owner}, \code{disposition}
-and \code{relevant_to_release}. An unreadable open chunk or item is an error
-of class \code{dctools_decision_body_error} listing each problem.
+A data frame with columns \code{id} (the chunk label), \code{document},
+\code{line}, \code{source} (\code{"decision"}, \code{"check"} or \code{"open"}), \code{title},
+\code{owner} and \code{disposition}. An unreadable open chunk is an error of class
+\code{dctools_decision_body_error} listing each problem.
 }
 \description{
 The unresolved-item inventory, read from the decision documents (it
@@ -27,12 +27,12 @@ replaces \code{records/unresolved.yml}):
 \item every decision or check chunk whose \code{status} is not \code{decided} is one
 item, with id the chunk label, owner its \code{authority} (\code{NA} when absent)
 and disposition \code{unresolved};
-\item every \code{kind: open} chunk holds one or more items: its body is one
-assignment of an unnamed literal list of
+\item every \code{kind: open} chunk is one item, with id the chunk label: its body
+is one assignment of a named literal list
 \code{list(question =, owner =, disposition =)}, with disposition
-\code{"unresolved"}, \code{"resolved"} or \code{"accepted_limitation"} and an optional
-\code{relevant_to_release} (default \code{TRUE}); item \code{i} of chunk \verb{<label>} has
-id \verb{<label>-<i>}.
+\code{"unresolved"}, \code{"resolved"} or \code{"accepted_limitation"}, and no other
+fields. A body that is an unnamed list of several items is a problem:
+one open item per chunk, so split it into chunks with their own labels.
 }
 
 It cannot discover an item nobody wrote down.
@@ -41,11 +41,11 @@ It cannot discover an item nobody wrote down.
 doc <- tempfile(fileext = ".qmd")
 writeLines(c(
   "```{r}",
-  "#| label: open-items",
+  "#| label: data_agreement_amendment",
   "#| kind: open",
-  "open_items <- list(",
-  "  list(question = 'Amend the data agreement?', owner = 'PI',",
-  "       disposition = 'unresolved')",
+  "data_agreement_amendment <- list(",
+  "  question = 'Amend the data agreement?', owner = 'PI',",
+  "  disposition = 'unresolved'",
   ")",
   "```"
 ), doc)

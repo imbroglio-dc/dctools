@@ -55,7 +55,8 @@ and \code{role}, as for \code{\link[=write_run_ledger]{write_run_ledger()}}, use
 links to it to add roles the derivation cannot see).}
 
 \item{config}{\code{NULL}, or the path (relative to \code{repo}) of the YAML file
-that \code{config$...} arguments resolve against, at its top level.}
+whose values \code{config$...} arguments read, at its top level. The values
+are recorded so the review shows them; they stay \code{unresolved}.}
 
 \item{documents}{The decision documents, relative to \code{repo}; \code{NULL} for
 the \code{decision_documents} declared in \code{contracts/requirements.yml}, or
@@ -93,8 +94,6 @@ without running project code.
 \item \code{literal}: a number, string, \code{TRUE}/\code{FALSE}, \code{NULL}, \code{NA}, a negative
 number, \code{c()} of these, or \code{list()} of literals, nested; the value is
 recorded.
-\item \code{config}: \code{config$a$b} or \code{config[["a"]][["b"]]} found in the declared
-YAML \code{config} file; the key and value are recorded.
 \item \code{document}: a setting of a decision chunk, read by the lock itself from
 a target whose command is \verb{decision_args(<document>, "<key>")}, with
 the same parser as \code{\link[=decision_args]{decision_args()}}. Each setting's value, document,
@@ -113,9 +112,14 @@ other symbol, \code{"default not supplied"} for a formal of a project
 function that the call leaves to its default (with the default, and its
 \code{value} when literal; for \code{apply_rule()}, the rule's formals are
 checked against the settings its args target supplies, and one with no
-default is \code{"setting not supplied"}), and the config and expression
-reasons. Unresolved items stay visible until a human reviews them;
-nothing is guessed.
+default is \code{"setting not supplied"}), \code{"config"} for \code{config$a$b} or
+\code{config[["a"]][["b"]]} (with \code{config_key}, and the \code{value} when the key
+is present in the declared YAML \code{config} file: the config is no longer
+a settings channel, so its values are listed, not accepted, and each is
+a waivable blocker at release), and \code{"expression"} for any other call.
+Unresolved items stay visible until a human reviews them; nothing is
+guessed. (Schema 1 locks recorded a config value found in the file as
+status \code{config}; \code{\link[=read_computation_lock]{read_computation_lock()}} still reads them.)
 }
 
 A command that is not a call to a function by name (an operator, a \verb{\{}
@@ -129,11 +133,23 @@ way).
 Coverage is recorded as entries too. A decided decision or check chunk
 gets a \code{no_target} entry (role \code{"coverage"}, with a \code{reason}) when it has
 no args target, when its \code{rule} names no project function, or when no
-target passes its args target on. A target whose description cites a
-decision key, or an ID such as \code{SAP-012}, that no link pairs with it gets
-an \code{unlinked} entry (role \code{"description"}). A decided chunk whose args
-target is applied, but by no target that depends on its \code{rule}, gets a
-\code{no_target} entry too.
+target passes its args target on. A decided chunk whose args target is
+applied, but by no target that depends on its \code{rule}, gets a \code{no_target}
+entry too.
+
+\strong{Decision citations.} A target description cites decisions with the
+marker \verb{decision:} followed by chunk labels separated by commas, as in
+\code{description = "Clean creatinine. decision: creatinine_units, one_row_per_patient"}. The marker is matched in any case; labels are
+snake_case. The list runs to the end of the line or sentence: it ends at
+the first character that is not a letter, digit, \verb{_}, \code{-}, a comma or a
+space or tab beside a comma. The pattern (PCRE) is
+\verb{(?i)\\bdecision:[ \\t]*([a-z0-9_-]+(?:[ \\t]*,[ \\t]*[a-z0-9_-]+)*)};
+capitals, digits and hyphens are matched so that a malformed label is
+reported, not skipped. The marker is the only citation form: a label or
+ID written in a description without it is not a citation. A cited label
+that no link pairs with the target gets an \code{unlinked} entry (role
+\code{"description"}), and so does a cited label that no decision chunk has,
+with a reason saying so.
 
 \strong{Function hashes.} Each linked target's entry lists, in \code{functions}, the
 project functions its command depends on, transitively within project
@@ -172,12 +188,19 @@ coverage; static extraction is not proof of runtime behavior.
 }
 \examples{
 \dontrun{
-links <- data.frame(
-  decision_id = "D3", decision_status = "approved",
-  target = "cohort", role = "args"
+# Links derived from the decision documents declared in
+# contracts/requirements.yml:
+write_computation_lock()
+check_computation_lock()
+# Adding a link the derivation cannot see:
+links <- rbind(
+  decision_links(),
+  data.frame(
+    decision_id = "cohort_inclusion", decision_status = "decided",
+    target = "cohort", role = "args"
+  )
 )
-write_computation_lock(links, config = "config/analysis.yml")
-check_computation_lock(links, config = "config/analysis.yml")
+write_computation_lock(links)
 writeLines(lock_review_table(
   read_computation_lock(),
   baseline = read_computation_lock(ref = "plan-v1")

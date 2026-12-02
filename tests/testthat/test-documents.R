@@ -34,7 +34,8 @@ test_that("the parser reads R chunks, their options, labels and lines", {
       "egfr_plausible",
       "clinical_expected_counts",
       "exclude_dialysis",
-      "clinical_questions"
+      "lab_unit_field",
+      "keep_transfers"
     )
   )
   # The verbatim ```` block is not a chunk.
@@ -100,7 +101,7 @@ test_that("decision_args() returns a decided chunk's settings", {
     list(n_patients = 1200L, n_rows = 4512L)
   )
   expect_identical(
-    decision_args(fixture_doc("sap.qmd"), "SAP-007"),
+    decision_args(fixture_doc("sap.qmd"), "primary_model"),
     list(
       model = list(formula = "y ~ a + x1", family = "binomial"),
       learners = c("SL.glm", "SL.mean"),
@@ -145,13 +146,13 @@ test_that("decision_args() refuses a chunk that is not decided", {
   )
   expect_false(grepl("-30", conditionMessage(err), fixed = TRUE))
   expect_error(
-    decision_args(fixture_doc("sap.qmd"), "SAP-012"),
+    decision_args(fixture_doc("sap.qmd"), "secondary_model"),
     "status is open",
     class = "dctools_decision_not_decided_error"
   )
   expect_error(
-    decision_args(fixture_doc("sap.qmd"), "open-items"),
-    "open items, not settings",
+    decision_args(fixture_doc("sap.qmd"), "data_agreement_amendment"),
+    "open item, not settings",
     class = "dctools_decision_options_error"
   )
 })
@@ -252,6 +253,30 @@ test_that("each broken rule is its own classed error that names no value", {
     expect_match(msg, "decision k (line 3)", fixed = TRUE, info = case[[2]])
     expect_false(grepl("60|0.99", sub(doc, "", msg, fixed = TRUE)), info = msg)
   }
+})
+
+test_that("the statuses are open, proposed and decided; draft is not one", {
+  skip_if_not_installed("yaml")
+  expect_identical(.decision_statuses, c("open", "proposed", "decided"))
+  doc <- chunk_doc(
+    c("label: k", "status: draft", "authority: PI"),
+    "k_args <- list(cut = 60)"
+  )
+  expect_error(
+    decision_args(doc, "k"),
+    "status must be one of open, proposed, decided",
+    class = "dctools_decision_options_error"
+  )
+  # A draft chunk is not decided, so it is an open item that blocks release.
+  items <- read_open_items(doc)
+  expect_identical(
+    items[c("id", "disposition", "title")],
+    data.frame(
+      id = "k",
+      disposition = "unresolved",
+      title = "decision k is draft"
+    )
+  )
 })
 
 test_that("decision_args() needs exactly one decision chunk with the key", {
@@ -356,8 +381,8 @@ test_that("decision_summary() lists every decision, check and counts chunk", {
       "egfr_plausible",
       "clinical_expected_counts",
       "exclude_dialysis",
-      "SAP-007",
-      "SAP-012"
+      "primary_model",
+      "secondary_model"
     )
   )
   expect_identical(
@@ -385,14 +410,15 @@ test_that("open items come from non-decided chunks and kind: open chunks", {
     fixture_doc("clinical.qmd"),
     fixture_doc("sap.qmd")
   ))
+  # One item per kind: open chunk, its ID the chunk label.
   expect_identical(
     items$id,
     c(
       "exclude_dialysis",
-      "clinical_questions-1",
-      "clinical_questions-2",
-      "SAP-012",
-      "open-items-1"
+      "lab_unit_field",
+      "keep_transfers",
+      "secondary_model",
+      "data_agreement_amendment"
     )
   )
   expect_identical(
@@ -410,29 +436,74 @@ test_that("open items come from non-decided chunks and kind: open chunks", {
       "accepted_limitation"
     )
   )
-  expect_identical(items$relevant_to_release, c(TRUE, TRUE, FALSE, TRUE, TRUE))
+  expect_identical(
+    names(items),
+    c("id", "document", "line", "source", "title", "owner", "disposition")
+  )
   expect_identical(items$title[1], "decision exclude_dialysis is proposed")
-  expect_identical(items$title[4], "decision SAP-012 is open")
+  expect_identical(items$title[2], "Is the lab feed's unit field reliable?")
+  expect_identical(items$title[4], "decision secondary_model is open")
+})
+
+test_that("an open chunk with one item gets the chunk label as its ID", {
+  skip_if_not_installed("yaml")
+  doc <- chunk_doc(
+    c("label: pending_amendment", "kind: open"),
+    "pending_amendment <- list(question = 'Amend?', owner = 'PI', disposition = 'unresolved')"
+  )
+  items <- read_open_items(doc)
+  expect_identical(items$id, "pending_amendment")
+  expect_identical(items$title, "Amend?")
+})
+
+test_that("an open chunk holding several items is a problem", {
+  skip_if_not_installed("yaml")
+  doc <- chunk_doc(
+    c("label: questions", "kind: open"),
+    paste(
+      "questions <- list(",
+      "list(question = 'x', owner = 'PI', disposition = 'unresolved'),",
+      "list(question = 'y', owner = 'PI', disposition = 'resolved'))"
+    )
+  )
+  res <- .open_items(doc, repo = ".")
+  expect_identical(nrow(res$items), 0L)
+  expect_length(res$problems, 1L)
+  expect_match(
+    res$problems,
+    "(questions): one open item per chunk; split it into chunks with their own labels",
+    fixed = TRUE
+  )
+  err <- expect_error(read_open_items(doc), class = "dctools_decision_body_error")
+  expect_match(conditionMessage(err), "one open item per chunk", fixed = TRUE)
 })
 
 test_that("an unreadable open item is reported, not dropped", {
   skip_if_not_installed("yaml")
   doc <- chunk_doc(
     c("label: q", "kind: open"),
-    "q <- list(list(question = 'x', disposition = 'pending'), list(question = 'y', owner = 'PI', disposition = 'resolved', due = 'soon'))"
+    "q <- list(question = 'x', disposition = 'pending')"
   )
   res <- .open_items(doc, repo = ".")
   expect_identical(nrow(res$items), 0L)
-  expect_length(res$problems, 2L)
   expect_match(
-    res$problems[1],
-    "item 1: owner is required; disposition must be",
+    res$problems,
+    "(q): owner is required; disposition must be",
     fixed = TRUE
   )
-  expect_match(res$problems[2], "item 2: unknown fields: due", fixed = TRUE)
   expect_error(read_open_items(doc), class = "dctools_decision_body_error")
-  named <- chunk_doc(c("label: q", "kind: open"), "q <- list(question = 'x')")
-  expect_match(.open_items(named, ".")$problems, "unnamed list", fixed = TRUE)
+  # relevant_to_release is gone: which items block is the checklist's rule.
+  extra <- chunk_doc(
+    c("label: q", "kind: open"),
+    "q <- list(question = 'y', owner = 'PI', disposition = 'resolved', relevant_to_release = FALSE)"
+  )
+  expect_match(
+    .open_items(extra, ".")$problems,
+    "unknown fields: relevant_to_release",
+    fixed = TRUE
+  )
+  empty <- chunk_doc(c("label: q", "kind: open"), "q <- list()")
+  expect_match(.open_items(empty, ".")$problems, "question is required", fixed = TRUE)
 })
 
 # decision_links() ---------------------------------------------------------------------
@@ -464,14 +535,14 @@ links_fixture <- function(env = parent.frame()) {
       "  tar_target(creatinine_units_args, dctools::decision_args(clinical_workbook, \"creatinine_units\")),",
       "  tar_target(one_row_per_patient_args, decision_args(document = clinical_workbook, key = \"one_row_per_patient\")),",
       "  tar_target(clinical_expected_counts, dctools::decision_args(clinical_workbook, \"clinical_expected_counts\")),",
-      "  tar_target(sap_007_args, dctools::decision_args(\"docs/sap/sap.qmd\", \"SAP-007\")),",
+      "  tar_target(primary_model_args, dctools::decision_args(\"docs/sap/sap.qmd\", \"primary_model\")),",
       "  tar_target(wrong_doc_args, dctools::decision_args(sap, \"creatinine_units\")),",
       "  tar_target(raw_clinical, 1),",
       "  tar_target(clinical_clean, prep_clinical(raw_clinical, creatinine_units = creatinine_units_args,",
       "    one_row_per_patient = one_row_per_patient_args, expected_counts = clinical_expected_counts)),",
       "  tar_target(creat_only, dctools::apply_rule(creatinine_units, raw_clinical, creatinine_units_args)),",
-      "  tar_target(fit, fit_primary(clinical_clean, sap_007_args)),",
-      "  tar_target(nested, f(list(a = sap_007_args)))",
+      "  tar_target(fit, fit_primary(clinical_clean, primary_model_args)),",
+      "  tar_target(nested, f(list(a = primary_model_args)))",
       ")"
     ),
     file.path(proj, "_targets.R")
@@ -495,8 +566,6 @@ test_that("decision_links() derives args and applies links from the commands", {
   expect_identical(
     got,
     c(
-      "SAP-007 decided fit applies",
-      "SAP-007 decided sap_007_args args",
       "clinical_expected_counts decided clinical_clean applies",
       "clinical_expected_counts decided clinical_expected_counts args",
       "creatinine_units decided clinical_clean applies",
@@ -504,7 +573,9 @@ test_that("decision_links() derives args and applies links from the commands", {
       "creatinine_units decided creatinine_units_args args",
       "egfr_plausible decided NA args",
       "one_row_per_patient decided clinical_clean applies",
-      "one_row_per_patient decided one_row_per_patient_args args"
+      "one_row_per_patient decided one_row_per_patient_args args",
+      "primary_model decided fit applies",
+      "primary_model decided primary_model_args args"
     )
   )
   # A link has the columns the ledger and the lock take.

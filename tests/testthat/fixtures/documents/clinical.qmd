@@ -80,12 +80,16 @@ x_args <- list(a = 1)
 ````
 
 ```{r}
-#| label: clinical_questions
+#| label: lab_unit_field
 #| kind: open
-clinical_questions <- list(
-  list(question = "Is the lab feed's unit field reliable?", owner = "data manager",
-       disposition = "unresolved"),
-  list(question = "Keep transfers?", owner = "PI", disposition = "resolved",
-       relevant_to_release = FALSE)
+lab_unit_field <- list(
+  question = "Is the lab feed's unit field reliable?", owner = "data manager",
+  disposition = "unresolved"
 )
+```
+
+```{r}
+#| label: keep_transfers
+#| kind: open
+keep_transfers <- list(question = "Keep transfers?", owner = "PI", disposition = "resolved")
 ```

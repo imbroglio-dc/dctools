@@ -68,7 +68,7 @@ The approval block is a fenced code block in the review body:
 release: rel-20261105-abcdef
 manifest: <SHA-256 of manifest.json>
 accept:
-  - id: item:DATA-012
+  - id: item:lab_unit_field
     rationale: "One line on why this is acceptable."
 ```
 }\if{html}{\out{</div>}}
