@@ -19,7 +19,7 @@ release_requirements <- function(...) {
     checks = Filter(Negate(is.null), checks),
     not_applicable_reasons = list(diagnostics_checked = "No model is fitted."),
     known_answer_tests = list("tests/known"),
-    deliverables = list("output/flow.html"),
+    deliverables = list("output/record.html"),
     decision_documents = list("docs/sap/sap.qmd")
   )
 }
@@ -108,7 +108,8 @@ release_fixture <- function(requirements = release_requirements(), items = list(
     input_dirs = "data/raw",
     env_packages = "jsonlite"
   ))
-  # The deliverable; the bundle copies it and does not inspect it.
+  # A file that is not a run record; the bundle copies a deliverable and does
+  # not inspect it.
   writeLines(
     "<html><head><title>Counts</title></head><body><h1>Counts</h1></body></html>",
     file.path(proj, "output", "flow.html")
@@ -169,7 +170,7 @@ test_that("a clean candidate gives passing receipts, no blockers and a manifest 
   for (a in manifest$artifacts) {
     expect_identical(a$sha256, digest::digest(file = file.path(dir, a$path), algo = "sha256"), info = a$path)
   }
-  expect_true("deliverables/output/flow.html" %in% files)
+  expect_true("deliverables/output/record.html" %in% files)
   expect_false(any(startsWith(files, "render/")))
   expect_true(all(c("run/ledger.json", "run/audit.md", "receipts.json", "checklist.md", ".gitattributes") %in% files))
   # The digest is of the blob git committed at A (on Windows the working-tree
@@ -673,4 +674,84 @@ test_that("test blocks are compared by parse, with expectations and skips counte
     .test_id("tests/testthat/test-x.R", "Handles NA: well!"),
     "test:tests/testthat/test-x.R:handles-na-well"
   )
+})
+
+# AUD-028, AUD-029: nothing checks a deliverable's numbers, and a deliverable
+# that is not a run record has no tie to the run.
+test_that("each deliverable gets a read-it line, and one that is not a run record is a waivable blocker", {
+  skip_ledger_fixture()
+  skip_if_not_installed("yaml")
+  local_engine()
+  reqs <- release_requirements()
+  reqs$deliverables <- list("./output/record.html", "output/flow.html")
+  proj <- release_fixture(requirements = reqs)
+  out <- build_copy(proj)
+  blockers <- bundle_json(proj, "checklist.json")$blockers
+  expect_identical(vapply(blockers, `[[`, "", "id"), "deliverable:unrecorded:output/flow.html")
+  expect_false(blockers[[1]]$nonwaivable)
+  expect_match(blockers[[1]]$reason, "not among the run ledger's records", fixed = TRUE)
+  md <- readLines(file.path(proj, out$dir, "checklist.md"))
+  info <- md[seq(which(md == "## Information (not a gate)"), length(md))]
+  expect_true("- ./output/record.html: numbers not checked by tooling; read it." %in% info)
+  expect_true("- output/flow.html: numbers not checked by tooling; read it." %in% info)
+  expect_identical(
+    unlist(bundle_json(proj, "checklist.json")$information$deliverables),
+    c("./output/record.html", "output/flow.html")
+  )
+  receipts <- bundle_json(proj, "receipts.json")$receipts
+  linked <- Filter(function(r) r$check == "document_linked", receipts)[[1]]
+  expect_identical(
+    linked[c("outcome", "reason")],
+    list(outcome = "not_established", reason = "no report target check in this dctools version: read each deliverable")
+  )
+  checks <- bundle_json(proj, "checklist.json")$checks
+  expect_identical(Filter(function(c) c$check == "document_linked", checks)[[1]]$requirement, "optional")
+})
+
+test_that("an undeclared document_linked check is optional; a required one that is not established blocks", {
+  skip_if_not_installed("yaml")
+  repo <- withr::local_tempdir()
+  dir.create(file.path(repo, "contracts"))
+  write_reqs <- function(r) yaml::write_yaml(r, file.path(repo, "contracts", "requirements.yml"))
+  write_reqs(release_requirements())
+  r <- .read_requirements("contracts/requirements.yml", repo)
+  expect_identical(r$problems, character(0))
+  expect_identical(r$data$checks$document_linked, "optional")
+  write_reqs(release_requirements(document_linked = "required", render_checked = "optional"))
+  r <- .read_requirements("contracts/requirements.yml", repo)
+  expect_identical(r$problems, "unknown checks: render_checked")
+  expect_identical(r$data$checks$document_linked, "required")
+  checklist <- .release_checklist(
+    receipts = list(.receipt("document_linked", "not_established", "read each deliverable")),
+    requirements = list(data = list(checks = list(document_linked = "required")), problems = character(0)),
+    unresolved = list(items = list(), documents = character(0), problems = character(0)),
+    audit = data.frame(check = character(0), status = character(0)),
+    deliverables_missing = character(0),
+    repo = repo,
+    plan_tag = "plan-v1"
+  )
+  expect_identical(vapply(checklist$blockers, `[[`, "", "id"), "check:document_linked")
+})
+
+# AUD-032: test_dir() does not recurse, so a test file in a subdirectory of a
+# known-answer directory never runs; that is a failure, not a pass.
+test_that("a known-answer test file in a subdirectory fails the receipt", {
+  skip_if_not_installed("callr")
+  repo <- known_answer_dir('test_that("adds", expect_equal(1 + 1, 2))')
+  dir.create(file.path(repo, "tests", "approved", "survival"))
+  writeLines(
+    'test_that("survival known answer", expect_equal(1 + 1, 3))',
+    file.path(repo, "tests", "approved", "survival", "test-km.R")
+  )
+  r <- .known_answer_receipt("tests/approved", repo)
+  expect_identical(r$outcome, "fail")
+  expect_identical(
+    r$reason,
+    "test files in subdirectories of tests/approved are not run by test_dir(); move them to the top level"
+  )
+  # A subdirectory holding no test file (fixtures, helpers) is not one.
+  repo2 <- known_answer_dir('test_that("adds", expect_equal(1 + 1, 2))')
+  dir.create(file.path(repo2, "tests", "approved", "fixtures"))
+  writeLines("x", file.path(repo2, "tests", "approved", "fixtures", "data.csv"))
+  expect_identical(.known_answer_receipt("tests/approved", repo2)$outcome, "pass")
 })

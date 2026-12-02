@@ -53,10 +53,11 @@ deliverables, and the manifest, written last.
 \code{\link[=check_computation_lock]{check_computation_lock()}}, \code{known_answer_checked} from
 \code{testthat::test_dir()} on each \code{known_answer_tests} directory (in a
 separate R process; a directory where any test skipped or made no
-expectation is \code{not_established}, and the reason gives the counts of
-tests, expectations and skips). Deliverables are copied byte for byte and
-not inspected. \code{extraction_rechecked} and \code{diagnostics_checked} are \code{not_established} in
-this version,
+expectation is \code{not_established}, a directory with a \code{test*.R} file in a
+subdirectory (which \code{test_dir()} does not run) is \code{fail}, and the reason
+gives the counts of tests, expectations and skips). Deliverables are copied byte for byte and
+not inspected. \code{extraction_rechecked}, \code{diagnostics_checked} and
+\code{document_linked} are \code{not_established} in this version,
 \code{reproduced} is \code{not_run} (no identified prior run), and
 \code{disclosure_approved} is \code{not_run} because the release approval decides it.
 
@@ -77,10 +78,13 @@ label no chunk has) and each value it lists as read from the config
 change to the builder's tests
 since the latest \verb{plan-v*} tag (a \code{test_that()} block removed or
 modified, with fewer expectations or an added skip noted, or a
-file-level skip added). Nonwaivable: missing or invalid requirements, an
+file-level skip added); and each declared deliverable that is not among
+the run ledger's records (\verb{deliverable:unrecorded:<path>}). Nonwaivable: missing or invalid requirements, an
 inventory that cannot be read (no declared decision documents, a missing
 document, a label used twice, an unreadable open item), failed input
-checks (audit C5 or C10) and a missing deliverable.
+checks (audit C5 or C10) and a missing deliverable. Its information
+section has one line per declared deliverable saying its numbers were not
+checked by tooling.
 
 \strong{The changes since the plan} compare A with the latest \verb{plan-v*} tag:
 the files changed, grouped by top-level directory, with line counts only;
