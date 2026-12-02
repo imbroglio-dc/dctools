@@ -62,7 +62,7 @@ not inspected. \code{extraction_rechecked}, \code{diagnostics_checked} and
 \code{disclosure_approved} is \code{not_run} because the release approval decides it.
 
 \strong{The unresolved items} are read from the decision documents (see
-\code{\link[=read_open_items]{read_open_items()}}): every decision or check chunk that is not
+\code{\link[=read_open_items]{read_open_items()}}): every decision, check or counts chunk that is not
 \code{decided}, and every \code{kind: open} chunk, each keyed by its chunk label.
 
 \strong{The checklist} lists each check with its requirement and outcome, the

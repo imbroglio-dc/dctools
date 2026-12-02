@@ -1,3 +1,10 @@
+# dctools 0.2.3
+
+* **Breaking: a `kind: counts` chunk not yet decided is an open item**, as a
+  decision or check chunk is: it needs `authority` (its owner), and it blocks
+  a release until it is decided. Pinned counts that nobody has confirmed no
+  longer ship.
+
 # dctools 0.2.2
 
 * **Decided settings: the owner's review of 0.2.0 (2026-12-01).**

@@ -854,7 +854,7 @@ allocate_release_id <- function(date = Sys.Date()) {
   }
   # Every item not resolved blocks, waivably: an open chunk still unresolved
   # or an accepted limitation (cleared only by an accept: entry in the
-  # approval), and every decision or check chunk not decided.
+  # approval), and every decision, check or counts chunk not decided.
   items <- unresolved$items
   for (it in items) {
     if (!identical(it$disposition, "resolved")) {
@@ -1112,7 +1112,7 @@ allocate_release_id <- function(date = Sys.Date()) {
 #' `disclosure_approved` is `not_run` because the release approval decides it.
 #'
 #' **The unresolved items** are read from the decision documents (see
-#' [read_open_items()]): every decision or check chunk that is not
+#' [read_open_items()]): every decision, check or counts chunk that is not
 #' `decided`, and every `kind: open` chunk, each keyed by its chunk label.
 #'
 #' **The checklist** lists each check with its requirement and outcome, the

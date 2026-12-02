@@ -619,7 +619,7 @@ test_that("a decision or check chunk not yet decided needs an authority", {
   )
   expect_match(
     conditionMessage(err),
-    "(k): a decision not yet decided needs authority",
+    "(k): a decision chunk not yet decided needs authority",
     fixed = TRUE
   )
   doc <- chunk_doc(
@@ -627,6 +627,37 @@ test_that("a decision or check chunk not yet decided needs an authority", {
     "k_args <- list(cut = 60)"
   )
   expect_identical(read_open_items(doc)$owner, "PI")
+})
+
+test_that("a counts chunk not yet decided is an open item and needs an authority", {
+  skip_if_not_installed("yaml")
+  doc <- chunk_doc(
+    c("label: k", "kind: counts", "status: proposed"),
+    "k <- list(n_rows = 10L)"
+  )
+  err <- expect_error(
+    read_open_items(doc),
+    class = "dctools_decision_body_error"
+  )
+  expect_match(
+    conditionMessage(err),
+    "(k): a counts chunk not yet decided needs authority",
+    fixed = TRUE
+  )
+  doc <- chunk_doc(
+    c(
+      "label: k",
+      "kind: counts",
+      "status: proposed",
+      "authority: data manager"
+    ),
+    "k <- list(n_rows = 10L)"
+  )
+  items <- read_open_items(doc)
+  expect_identical(items$id, "k")
+  expect_identical(items$source, "counts")
+  expect_identical(items$owner, "data manager")
+  expect_identical(items$disposition, "unresolved")
 })
 
 test_that("a decided counts chunk with no args target has a no-target link", {
