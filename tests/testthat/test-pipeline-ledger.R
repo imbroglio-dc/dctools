@@ -153,3 +153,41 @@ test_that("a ledgered run is a release candidate: its record says so, C7 passes,
   )
   expect_identical(Sys.getenv("DCTOOLS_RUN_KIND"), "before")
 })
+test_that("a ledgered run lists the decisions not yet decided, and does not fail on them", {
+  skip_ledger_fixture()
+  skip_if_not_installed("yaml")
+  proj <- make_ledger_runner_project()
+  dir.create(file.path(proj, "contracts"))
+  dir.create(file.path(proj, "docs", "sap"), recursive = TRUE)
+  writeLines(
+    c("decision_documents:", "  - docs/sap/sap.qmd"),
+    file.path(proj, "contracts", "requirements.yml")
+  )
+  writeLines(
+    c(
+      "```{r}",
+      "#| label: trim_bounds",
+      "#| status: proposed",
+      "#| authority: PI",
+      "trim_bounds_args <- list(lower = 0.01)",
+      "```"
+    ),
+    file.path(proj, "docs", "sap", "sap.qmd")
+  )
+  system2("git", c("-C", proj, "add", "-A"), stdout = TRUE)
+  system2("git", c("-C", proj, "commit", "-q", "-m", "sap"), stdout = TRUE)
+  res <- run_rscript(proj, "code/pipeline/run_pipeline_safe.R")
+  lines <- strsplit(res$stdout, "\n")[[1]]
+  # Only C9 fails under load_all, as above: the proposed chunk does not.
+  expect_identical(res$status, 3L, info = res$stdout)
+  expect_true("C9 Engine: FAIL" %in% lines, info = res$stdout)
+  expect_true(
+    "1 decision not yet decided: trim_bounds" %in% lines,
+    info = res$stdout
+  )
+  ledger <- jsonlite::read_json(
+    list.files(file.path(proj, "docs", "runs"), "\\.json$", full.names = TRUE)
+  )
+  expect_identical(ledger$undecided[[1]]$decision_id, "trim_bounds")
+  expect_identical(ledger$undecided[[1]]$status, "proposed")
+})

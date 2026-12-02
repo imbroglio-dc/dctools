@@ -1127,7 +1127,11 @@ run_targets_safe <- function(
           env_packages = ledger$env_packages
         )
         audit <- audit_run(ledger_file)
-        state$out <- c(state$out, .format_audit_summary(audit, ledger_file))
+        state$out <- c(
+          state$out,
+          .format_audit_summary(audit, ledger_file),
+          .format_undecided(ledger_file)
+        )
         if (status == 0L && !identical(attr(audit, "verdict"), "PASS")) {
           status <- 3L
         }
@@ -1146,6 +1150,22 @@ run_targets_safe <- function(
       log_line("message: ", conditionMessage(m))
       invokeRestart("muffleMessage")
     }
+  )
+}
+
+# One line naming the decisions not yet decided, from the ledger: shown on
+# every run, never a failure.
+.format_undecided <- function(ledger_file) {
+  ledger <- jsonlite::read_json(ledger_file)
+  ids <- vapply(ledger$undecided, function(u) .as_chr(u$decision_id), "")
+  if (!length(ids)) {
+    return(character(0))
+  }
+  sprintf(
+    "%d decision%s not yet decided: %s",
+    length(ids),
+    if (length(ids) == 1L) "" else "s",
+    paste(ids, collapse = ", ")
   )
 }
 
