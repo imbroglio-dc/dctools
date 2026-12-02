@@ -486,7 +486,10 @@ test_that("the lock's coverage items are waivable blockers", {
   coverage <- Filter(function(b) startsWith(b$id, "lock:"), blockers)
   expect_identical(
     vapply(coverage, `[[`, "", "id"),
-    c("lock:no_target:ps_trim_bounds", "lock:no_target:ps_trim_bounds#2")
+    c(
+      "lock:no_target:ps_trim_bounds:no-args-target",
+      "lock:no_target:ps_trim_bounds:rule-fit-secondary-is-not-a-project-function"
+    )
   )
   expect_identical(
     vapply(coverage, `[[`, "", "reason"),
@@ -530,7 +533,10 @@ test_that("config values and citations to nothing in the lock are waivable block
   blockers <- .lock_coverage_blockers(lock)
   expect_identical(
     vapply(blockers, `[[`, "", "id"),
-    c("lock:config:cohort_inclusion/cohort/window.days", "lock:unlinked:no_such_label/ckd")
+    c(
+      "lock:config:cohort_inclusion/cohort/window.days",
+      "lock:unlinked:no_such_label/ckd:the-target-s-description-cites-it-the-label-matches-no-decision-chunk"
+    )
   )
   expect_identical(
     vapply(blockers, `[[`, "", "reason"),

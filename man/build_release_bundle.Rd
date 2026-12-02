@@ -73,7 +73,9 @@ chunk still \code{unresolved} or an \code{accepted_limitation}, which only an
 \verb{accept:} entry in the release approval clears, and every decision or
 check chunk that is not \code{decided}); each of the lock's coverage items
 (\code{no_target} and \code{unlinked} entries, including a description citing a
-label no chunk has) and each value it lists as read from the config
+label no chunk has; the ID is \verb{lock:<status>:<decision>[/<target>]}, then
+\verb{:<reason>} as a slug when the entry has a reason, so an acceptance stays
+with its item) and each value it lists as read from the config
 (\code{lock:config:...}); no \verb{plan-v*} tag that is an ancestor of A; and each
 change to the builder's tests
 since the latest \verb{plan-v*} tag (a \code{test_that()} block removed or

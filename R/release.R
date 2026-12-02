@@ -141,6 +141,12 @@ allocate_release_id <- function(date = Sys.Date()) {
 
 # The lock's coverage items and its values read from the config: a waivable
 # blocker each (design 3.2 and 3.8).
+# A reason as an ID part: lower case, runs of anything but letters and
+# digits as one hyphen.
+.reason_slug <- function(reason) {
+  gsub("^-+|-+$", "", gsub("[^a-z0-9]+", "-", tolower(reason)))
+}
+
 .lock_coverage_blockers <- function(lock) {
   if (is.null(lock)) {
     return(list())
@@ -168,8 +174,16 @@ allocate_release_id <- function(date = Sys.Date()) {
       } else {
         "unlinked"
       }
+      # Keyed by the reason, not by order, so an acceptance stays on the
+      # item it was written for when other items come or go.
       add(
-        paste0("lock:", e$call_status, ":", where),
+        paste0(
+          "lock:",
+          e$call_status,
+          ":",
+          where,
+          if (!is.null(e$reason)) paste0(":", .reason_slug(e$reason))
+        ),
         paste0("lock coverage: ", reason)
       )
     }
@@ -862,7 +876,9 @@ allocate_release_id <- function(date = Sys.Date()) {
 #' `accept:` entry in the release approval clears, and every decision or
 #' check chunk that is not `decided`); each of the lock's coverage items
 #' (`no_target` and `unlinked` entries, including a description citing a
-#' label no chunk has) and each value it lists as read from the config
+#' label no chunk has; the ID is `lock:<status>:<decision>[/<target>]`, then
+#' `:<reason>` as a slug when the entry has a reason, so an acceptance stays
+#' with its item) and each value it lists as read from the config
 #' (`lock:config:...`); no `plan-v*` tag that is an ancestor of A; and each
 #' change to the builder's tests
 #' since the latest `plan-v*` tag (a `test_that()` block removed or
