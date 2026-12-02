@@ -19,3 +19,4 @@
 ^scratch$
 ^README\.Rmd$
 ^\.git$
+^\.git-blame-ignore-revs$

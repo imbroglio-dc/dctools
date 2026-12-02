@@ -1,6 +1,7 @@
 test_that("compare_targets passes matches within tolerance, by kind", {
   targets <- data.frame(
-    target = c("att", "N"), value = c(-1.632, 2847),
+    target = c("att", "N"),
+    value = c(-1.632, 2847),
     kind = c("estimate", "count")
   )
   results <- data.frame(target = c("att", "N"), value = c(-1.628, 2847))
@@ -19,7 +20,8 @@ test_that("compare_targets fails an estimate outside tolerance", {
 
 test_that("compare_targets marks an unmatched target, never a silent pass", {
   targets <- data.frame(
-    target = c("att", "extra"), value = c(-1.6, 3),
+    target = c("att", "extra"),
+    value = c(-1.6, 3),
     kind = c("estimate", "count")
   )
   results <- data.frame(target = "att", value = -1.6)
@@ -30,7 +32,10 @@ test_that("compare_targets marks an unmatched target, never a silent pass", {
 
 test_that("compare_targets honors a per-row tolerance override column", {
   targets <- data.frame(
-    target = "att", value = 1.0, kind = "estimate", tolerance = 0.5
+    target = "att",
+    value = 1.0,
+    kind = "estimate",
+    tolerance = 0.5
   )
   results <- data.frame(target = "att", value = 1.3) # .3 > .01 default, < .5
   res <- suppressMessages(compare_targets(results, targets))
@@ -40,7 +45,8 @@ test_that("compare_targets honors a per-row tolerance override column", {
 
 test_that("compare_targets matches p-values by significance level", {
   targets <- data.frame(
-    target = c("p_same", "p_diff"), value = c(0.003, 0.02),
+    target = c("p_same", "p_diff"),
+    value = c(0.003, 0.02),
     kind = c("p_value", "p_value")
   )
   results <- data.frame(target = c("p_same", "p_diff"), value = c(0.007, 0.2))
@@ -52,7 +58,8 @@ test_that("compare_targets matches p-values by significance level", {
 
 test_that("compare_targets accepts a named numeric vector of results", {
   targets <- data.frame(
-    target = c("att", "N"), value = c(-1.632, 2847),
+    target = c("att", "N"),
+    value = c(-1.632, 2847),
     kind = c("estimate", "count")
   )
   res <- suppressMessages(compare_targets(c(att = -1.628, N = 2847), targets))

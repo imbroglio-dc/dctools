@@ -96,7 +96,10 @@
   header_label <- regmatches(header, regexpr("^[A-Za-z0-9_.-]+", header))
   # When the options are not valid YAML, the label line is still read, so
   # the chunk can be named in the error.
-  label_line <- regmatches(opt_text, regexpr("^label:\\s*[\"']?[A-Za-z0-9_.-]+", opt_text))
+  label_line <- regmatches(
+    opt_text,
+    regexpr("^label:\\s*[\"']?[A-Za-z0-9_.-]+", opt_text)
+  )
   label <- if (is.character(options$label) && length(options$label) == 1L) {
     options$label
   } else if (!is.null(option_error) && length(label_line)) {
@@ -375,6 +378,18 @@
           "dctools_decision_options_error"
         )
       }
+      if (!is.null(chunk$option_error)) {
+        .decision_error(
+          sprintf(
+            "%s:%d: decision %s: %s",
+            doc,
+            chunk$line,
+            chunk$label,
+            chunk$option_error
+          ),
+          "dctools_decision_options_error"
+        )
+      }
       if (!is.null(index[[chunk$label]])) {
         prior <- index[[chunk$label]]
         .decision_error(
@@ -603,9 +618,9 @@ decision_args <- function(document, key) {
 # The derived links from chunks and manifest commands: a target whose command
 # is decision_args(<document>, "<key>") is the args target of that key (role
 # "args"); a target whose top-level call passes an args target as an
-# argument applies it (role "applies"). A decided decision or check chunk
-# with no args target has a row with target NA (a chunk not yet decided is
-# an open item, not a missing target).
+# argument applies it (role "applies"). A decided decision, check or counts
+# chunk with no args target has a row with target NA (a chunk not yet decided
+# is an open item, not a missing target).
 .derive_links <- function(index, commands) {
   args_of <- list()
   for (target in names(commands)) {
@@ -651,7 +666,7 @@ decision_args <- function(document, key) {
   }
   for (key in names(index)) {
     if (
-      isTRUE(index[[key]]$kind %in% c("decision", "check")) &&
+      isTRUE(index[[key]]$kind %in% c("decision", "check", "counts")) &&
         identical(index[[key]]$options$status, "decided") &&
         !key %in% unlist(args_of)
     ) {
@@ -681,6 +696,55 @@ decision_args <- function(document, key) {
   out
 }
 
+# Given links add to the derived ones and never remove or override one: a
+# derived row is kept, a given row for a (decision, target) pair the
+# derivation already has is dropped, and a derived no-target row stays until
+# the code reads the decision.
+.merge_links <- function(derived, given) {
+  if (is.null(given) || !nrow(given)) {
+    return(derived)
+  }
+  if (!"decision_status" %in% names(given)) {
+    given$decision_status <- rep(NA_character_, nrow(given))
+  }
+  cols <- c("decision_id", "decision_status", "target", "role")
+  if (!all(cols %in% names(given))) {
+    cli::cli_abort("{.arg links} needs columns {.val {cols}}.")
+  }
+  given <- given[, cols, drop = FALSE]
+  if (is.null(derived) || !nrow(derived)) {
+    return(given)
+  }
+  pair <- function(d) {
+    paste(d$decision_id, ifelse(is.na(d$target), "", d$target), sep = "\r")
+  }
+  extra <- given[!pair(given) %in% pair(derived), , drop = FALSE]
+  out <- unique(rbind(derived[, cols, drop = FALSE], extra))
+  rownames(out) <- NULL
+  out
+}
+
+# The decision, check and counts chunks not yet decided, for the run ledger
+# and the runner's summary: list(decision_id, document, line, status).
+.undecided_chunks <- function(index) {
+  out <- list()
+  for (chunk in index) {
+    status <- .option_or_na(chunk$options, "status")
+    if (
+      isTRUE(chunk$kind %in% c("decision", "check", "counts")) &&
+        !identical(status, "decided")
+    ) {
+      out[[length(out) + 1L]] <- list(
+        decision_id = chunk$label,
+        document = chunk$document,
+        line = as.integer(chunk$line),
+        status = status
+      )
+    }
+  }
+  out
+}
+
 #' Derive the decision-to-target links from the decision documents
 #'
 #' The links the computation lock and the run ledger record, derived instead
@@ -689,7 +753,7 @@ decision_args <- function(document, key) {
 #' or a file target holding one, is that decision's args target (role
 #' `"args"`). A target whose top-level call passes an args target as an
 #' argument, by position or by name, applies it (role `"applies"`). A
-#' decided decision or check chunk with no args target has one row with
+#' decided decision, check or counts chunk with no args target has one row with
 #' `target = NA`, so the run audit's decision check fails until it is wired;
 #' a chunk not yet decided is an open item ([read_open_items()]), not a
 #' missing target. Commands come from `targets::tar_manifest()`; the documents
@@ -704,7 +768,9 @@ decision_args <- function(document, key) {
 #'   by decision, target and role, as [write_run_ledger()] and
 #'   [computation_lock()] take. A label used by two decision chunks, within
 #'   or across documents, is an error of class
-#'   `dctools_decision_duplicate_error`.
+#'   `dctools_decision_duplicate_error`; a decision chunk whose `#|` options
+#'   are not valid YAML is an error of class `dctools_decision_options_error`
+#'   naming its document and line.
 #' @examples
 #' \dontrun{
 #' decision_links()
@@ -849,13 +915,22 @@ decision_summary <- function(documents, repo = ".") {
   }
   for (chunk in index) {
     where <- sprintf("%s:%d (%s)", chunk$document, chunk$line, chunk$label)
-    if (is.na(chunk$kind)) {
-      problems <- c(problems, paste0(where, ": ", chunk$option_error))
-      next
-    }
     if (chunk$kind %in% c("decision", "check")) {
       status <- .option_or_na(chunk$options, "status")
       if (!identical(status, "decided")) {
+        # Every open question has an owner: who decides it.
+        if (is.na(.option_or_na(chunk$options, "authority"))) {
+          problems <- c(
+            problems,
+            paste0(
+              where,
+              ": a ",
+              chunk$kind,
+              " not yet decided needs authority"
+            )
+          )
+          next
+        }
         items[[length(items) + 1L]] <- item(
           chunk$label,
           chunk,
@@ -957,8 +1032,8 @@ decision_summary <- function(documents, repo = ".") {
 #' replaces `records/unresolved.yml`):
 #'
 #' * every decision or check chunk whose `status` is not `decided` is one
-#'   item, with id the chunk label, owner its `authority` (`NA` when absent)
-#'   and disposition `unresolved`;
+#'   item, with id the chunk label, owner its `authority` and disposition
+#'   `unresolved`; such a chunk without `authority` is a problem;
 #' * every `kind: open` chunk is one item, with id the chunk label: its body
 #'   is one assignment of a named literal list
 #'   `list(question =, owner =, disposition =)`, with disposition
@@ -973,7 +1048,8 @@ decision_summary <- function(documents, repo = ".") {
 #' @param repo The project root.
 #' @return A data frame with columns `id` (the chunk label), `document`,
 #'   `line`, `source` (`"decision"`, `"check"` or `"open"`), `title`,
-#'   `owner` and `disposition`. An unreadable open chunk is an error of class
+#'   `owner` and `disposition`. An unreadable open chunk, or a decision or
+#'   check chunk not yet decided that has no `authority`, is an error of class
 #'   `dctools_decision_body_error` listing each problem.
 #' @examples
 #' doc <- tempfile(fileext = ".qmd")

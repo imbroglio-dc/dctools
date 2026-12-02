@@ -31,11 +31,13 @@ ignored by the clean-tree check.}
 \item{reportable}{Names of targets whose values are dctools reports to
 index.}
 
-\item{links}{\code{NULL} for the links \code{\link[=decision_links]{decision_links()}} derives from
-\code{documents} and the targets' commands, or a data frame with character
-columns \code{decision_id}, \code{decision_status}, \code{target} and \code{role}, one row
-per decision-target pair (a decision with no target has a row with
-\code{target = NA}), used instead.}
+\item{links}{Links to add to those \code{\link[=decision_links]{decision_links()}} derives from
+\code{documents} and the targets' commands: \code{NULL}, or a data frame with
+character columns \code{decision_id}, \code{decision_status}, \code{target} and \code{role},
+one row per decision-target pair (a decision with no target has a row
+with \code{target = NA}). Given links never remove or override a derived
+one: a given row for a pair the derivation has is dropped, and a derived
+no-target row stays.}
 
 \item{extra_inputs}{Files the pipeline reads that are not
 \code{format = "file"} targets.}
@@ -102,7 +104,11 @@ file under \code{input_dirs} that is neither an input file target nor in
 without its name;
 \item per target, \code{built} and \code{origin_run_id}: the run that built a reused
 (skipped) target, found in the earlier ledgers in \code{path}, or \code{null}
-when unknown.
+when unknown;
+\item \code{undecided}: each decision, check or counts chunk of the declared
+decision documents whose status is not \code{decided} (\code{decision_id},
+\code{document}, \code{line}, \code{status}). It does not fail the audit: such a chunk
+cannot reach the pipeline, and is an open item at release.
 }
 }
 \examples{

@@ -164,7 +164,14 @@ test_that("bad arguments: exit 2, only the class on stdout, detail in runner.log
     status <- run_targets_safe(c("--names", "x;y"), run_id = "20260101-000000")
   )
   expect_identical(status, 2L)
-  expect_identical(out, c("== dctools runner output schema 1 ==", "runner failed: dctools_runner_usage_error", "== end of runner output =="))
+  expect_identical(
+    out,
+    c(
+      "== dctools runner output schema 1 ==",
+      "runner failed: dctools_runner_usage_error",
+      "== end of runner output =="
+    )
+  )
   log <- readLines(file.path(
     proj,
     "data/processed/debug/20260101-000000/runner.log"
@@ -183,7 +190,14 @@ test_that("a debug root outside the private root fails before writing anything",
     status <- run_targets_safe(debug_root = "output/debug")
   )
   expect_identical(status, 2L)
-  expect_identical(out, c("== dctools runner output schema 1 ==", "runner failed: dctools_unsafe_path_error", "== end of runner output =="))
+  expect_identical(
+    out,
+    c(
+      "== dctools runner output schema 1 ==",
+      "runner failed: dctools_unsafe_path_error",
+      "== end of runner output =="
+    )
+  )
   expect_length(list.files(proj, recursive = TRUE, all.files = TRUE), 0L)
 })
 
@@ -195,7 +209,14 @@ test_that("a bad run_id is a runner failure", {
   withr::local_dir(proj)
   out <- utils::capture.output(status <- run_targets_safe(run_id = "../x"))
   expect_identical(status, 2L)
-  expect_identical(out, c("== dctools runner output schema 1 ==", "runner failed: dctools_runner_usage_error", "== end of runner output =="))
+  expect_identical(
+    out,
+    c(
+      "== dctools runner output schema 1 ==",
+      "runner failed: dctools_runner_usage_error",
+      "== end of runner output =="
+    )
+  )
 })
 
 # End to end on a toy pipeline, through an Rscript shim as a project would ------

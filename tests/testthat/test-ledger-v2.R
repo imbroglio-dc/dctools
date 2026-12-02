@@ -4,8 +4,14 @@ fixture_ledger <- function(proj) {
 
 test_that(".literal_paths reads literal file-target commands only", {
   expect_identical(.literal_paths("\"data/raw/a.csv\""), "data/raw/a.csv")
-  expect_identical(.literal_paths("c(\"a.csv\", \"b.csv\")"), c("a.csv", "b.csv"))
-  expect_identical(.literal_paths("file.path(\"data\", \"a.csv\")"), character(0))
+  expect_identical(
+    .literal_paths("c(\"a.csv\", \"b.csv\")"),
+    c("a.csv", "b.csv")
+  )
+  expect_identical(
+    .literal_paths("file.path(\"data\", \"a.csv\")"),
+    character(0)
+  )
   expect_identical(.literal_paths("{"), character(0))
 })
 
@@ -41,7 +47,10 @@ test_that(".stability_block numbers undeclared files and drops their names", {
 test_that("the ledger records environment, input stability and built targets", {
   skip_ledger_fixture()
   l <- fixture_ledger(ledger_fixture())
-  expect_identical(l$environment$computational$packages[[1]]$package, "jsonlite")
+  expect_identical(
+    l$environment$computational$packages[[1]]$package,
+    "jsonlite"
+  )
   expect_true(length(l$environment$full$installed) > 0L)
   paths <- vapply(l$input_stability, function(e) e$path, "")
   expect_setequal(paths, c("decisions.yml", "data/raw/input values.csv"))
@@ -56,14 +65,26 @@ test_that("the ledger records environment, input stability and built targets", {
 
 prior_target <- function(...) {
   utils::modifyList(
-    list(name = "fit", command = "c1", depend = "d1", data = "h1", status = "completed"),
+    list(
+      name = "fit",
+      command = "c1",
+      depend = "d1",
+      data = "h1",
+      status = "completed"
+    ),
     list(...)
   )
 }
 
 test_that("a reused target's origin is the earlier run that built it, else unknown", {
   priors <- list(
-    list(run = list(run_id = "20260102-000000"), targets = list(prior_target(status = "skipped", origin_run_id = "20251231-000000"))),
+    list(
+      run = list(run_id = "20260102-000000"),
+      targets = list(prior_target(
+        status = "skipped",
+        origin_run_id = "20251231-000000"
+      ))
+    ),
     list(run = list(run_id = "20260101-000000"), targets = list(prior_target()))
   )
   now <- list(
@@ -80,20 +101,36 @@ test_that("a reused target's origin is the earlier run that built it, else unkno
   expect_true(out[[3]]$built)
   expect_true(is.na(out[[4]]$origin_run_id))
   # Different data: not the same build, so not its origin.
-  changed <- .add_origins(list(prior_target(status = "skipped", data = "h2")), "20260103-000000", priors[2])
+  changed <- .add_origins(
+    list(prior_target(status = "skipped", data = "h2")),
+    "20260103-000000",
+    priors[2]
+  )
   expect_true(is.na(changed[[1]]$origin_run_id))
   # A v1 ledger names no origin; a build in it is the origin.
-  v1 <- .add_origins(list(prior_target(status = "skipped")), "20260103-000000", priors[2])
+  v1 <- .add_origins(
+    list(prior_target(status = "skipped")),
+    "20260103-000000",
+    priors[2]
+  )
   expect_identical(v1[[1]]$origin_run_id, "20260101-000000")
 })
 
 test_that(".prior_ledgers reads earlier ledgers only, newest first", {
   dir <- withr::local_tempdir()
   for (id in c("20260101-000000", "20260103-000000", "20260105-000000")) {
-    jsonlite::write_json(list(run = list(run_id = id)), file.path(dir, paste0(id, ".json")), auto_unbox = TRUE)
+    jsonlite::write_json(
+      list(run = list(run_id = id)),
+      file.path(dir, paste0(id, ".json")),
+      auto_unbox = TRUE
+    )
   }
   writeLines("not a ledger", file.path(dir, "20260101-000000.md"))
-  ids <- vapply(.prior_ledgers(dir, "20260104-000000"), function(l) l$run$run_id[[1]], "")
+  ids <- vapply(
+    .prior_ledgers(dir, "20260104-000000"),
+    function(l) l$run$run_id[[1]],
+    ""
+  )
   expect_identical(ids, c("20260103-000000", "20260101-000000"))
 })
 
@@ -118,10 +155,16 @@ test_that("C10 fails an input not hashed before the run and an undeclared file",
   proj <- copy_fixture()
   edit_ledger(fixture_ledger_path(proj), function(l) {
     l$input_stability[[1]]$sha256_before <- NA
-    l$input_stability <- c(l$input_stability, list(list(
-      path = NA, declared = FALSE, undeclared_index = 1L,
-      sha256_before = strrep("a", 64), sha256_after = strrep("a", 64)
-    )))
+    l$input_stability <- c(
+      l$input_stability,
+      list(list(
+        path = NA,
+        declared = FALSE,
+        undeclared_index = 1L,
+        sha256_before = strrep("a", 64),
+        sha256_after = strrep("a", 64)
+      ))
+    )
     l
   })
   d <- detail_of(audit_copy(proj), "C10")
@@ -157,14 +200,20 @@ test_that("C11 fails on a package version, commit or R version that differs from
   lock <- jsonlite::read_json(file.path(proj, "renv.lock"))
   lock$Packages$jsonlite$RemoteSha <- "deadbeef"
   jsonlite::write_json(lock, file.path(proj, "renv.lock"), auto_unbox = TRUE)
-  expect_true(any(grepl("different commit", detail_of(audit_copy(proj), "C11"))))
+  expect_true(any(grepl(
+    "different commit",
+    detail_of(audit_copy(proj), "C11")
+  )))
 
   proj <- copy_fixture()
   edit_ledger(fixture_ledger_path(proj), function(l) {
     l$environment$computational$r_version <- "3.0.0"
     l
   })
-  expect_true(any(grepl("ran under R 3.0.0", detail_of(audit_copy(proj), "C11"))))
+  expect_true(any(grepl(
+    "ran under R 3.0.0",
+    detail_of(audit_copy(proj), "C11")
+  )))
 })
 
 test_that("C11 is not evaluated without renv.lock", {

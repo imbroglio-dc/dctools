@@ -122,7 +122,9 @@
 #' @export
 capture_environment <- function(packages = character(0), full = TRUE) {
   if (!is.character(packages) || anyNA(packages)) {
-    cli::cli_abort("{.arg packages} must be a character vector of package names.")
+    cli::cli_abort(
+      "{.arg packages} must be a character vector of package names."
+    )
   }
   list(
     computational = .computational_env(packages),

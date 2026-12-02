@@ -15,7 +15,8 @@ read_open_items(documents = NULL, repo = ".")
 \value{
 A data frame with columns \code{id} (the chunk label), \code{document},
 \code{line}, \code{source} (\code{"decision"}, \code{"check"} or \code{"open"}), \code{title},
-\code{owner} and \code{disposition}. An unreadable open chunk is an error of class
+\code{owner} and \code{disposition}. An unreadable open chunk, or a decision or
+check chunk not yet decided that has no \code{authority}, is an error of class
 \code{dctools_decision_body_error} listing each problem.
 }
 \description{
@@ -25,8 +26,8 @@ replaces \code{records/unresolved.yml}):
 \details{
 \itemize{
 \item every decision or check chunk whose \code{status} is not \code{decided} is one
-item, with id the chunk label, owner its \code{authority} (\code{NA} when absent)
-and disposition \code{unresolved};
+item, with id the chunk label, owner its \code{authority} and disposition
+\code{unresolved}; such a chunk without \code{authority} is a problem;
 \item every \code{kind: open} chunk is one item, with id the chunk label: its body
 is one assignment of a named literal list
 \code{list(question =, owner =, disposition =)}, with disposition

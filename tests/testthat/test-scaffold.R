@@ -26,7 +26,12 @@ test_that(".write_state_stack scaffolds memos/ only, no per-project feedback log
 
 test_that("analysis .gitignore keeps a README in each private data zone", {
   parent <- withr::local_tempdir()
-  dest <- create_project("zoneproj", path = parent, type = "analysis", git = FALSE)
+  dest <- create_project(
+    "zoneproj",
+    path = parent,
+    type = "analysis",
+    git = FALSE
+  )
   gi <- readLines(file.path(dest, ".gitignore"))
   expect_true("!data/raw/README.md" %in% gi)
   expect_true("!data/processed/README.md" %in% gi)
@@ -45,7 +50,12 @@ test_that("analysis .gitignore keeps a README in each private data zone", {
 test_that("create_project(type = 'analysis') scaffolds offline, no network clone", {
   parent <- withr::local_tempdir()
   # No network: a green run here proves the clone dependency is gone.
-  dest <- create_project("demoproj", path = parent, type = "analysis", git = FALSE)
+  dest <- create_project(
+    "demoproj",
+    path = parent,
+    type = "analysis",
+    git = FALSE
+  )
 
   # Directory skeleton (delegated to make_file_dirs)
   expect_true(dir.exists(file.path(dest, "code", "functions")))
@@ -80,7 +90,12 @@ test_that("create_project(type = 'analysis') scaffolds offline, no network clone
 
 test_that("create_project(type = 'analysis') initialises renv, whose lockfile pins R", {
   parent <- withr::local_tempdir()
-  dest <- create_project("renvproj", path = parent, type = "analysis", git = FALSE)
+  dest <- create_project(
+    "renvproj",
+    path = parent,
+    type = "analysis",
+    git = FALSE
+  )
 
   # The R version pin is renv.lock (checked by renv) + the README line; no
   # .Rversion, which no tool reads.
@@ -99,8 +114,12 @@ test_that("create_project(type = 'analysis') initialises renv, whose lockfile pi
 
 test_that("create_project(type = 'analysis', targets = TRUE) writes a pipeline stub", {
   parent <- withr::local_tempdir()
-  dest <- create_project("tproj", path = parent, type = "analysis",
-    targets = TRUE, git = FALSE
+  dest <- create_project(
+    "tproj",
+    path = parent,
+    type = "analysis",
+    targets = TRUE,
+    git = FALSE
   )
   tf <- file.path(dest, "_targets.R")
   expect_true(file.exists(tf))
@@ -121,8 +140,21 @@ test_that("create_project(type = 'analysis') declares the decision documents", {
   expect_identical(req$decision_documents, "docs/sap/sap.qmd")
   expect_identical(.declared_documents(dest), "docs/sap/sap.qmd")
   expect_true(dir.exists(file.path(dest, "docs", "sap")))
-  # The SAP itself is the project-setup skill's template.
-  expect_false(file.exists(file.path(dest, "docs", "sap", "sap.qmd")))
+  # A content-free placeholder, so the declaration does not dangle: no
+  # headings (the plan's structure is the project-setup template), one open
+  # item that blocks a release, and the marker project-setup replaces it by.
+  sap <- file.path(dest, "docs", "sap", "sap.qmd")
+  expect_true(file.exists(sap))
+  text <- readLines(sap)
+  expect_false(any(grepl("^#+ ", text)))
+  expect_true(any(grepl("dctools-sap-placeholder", text, fixed = TRUE)))
+  items <- read_open_items(repo = dest)
+  expect_identical(items$id, "sap_not_written")
+  expect_identical(items$disposition, "unresolved")
+  # An existing SAP is never overwritten.
+  writeLines("kept", sap)
+  .write_requirements_stub(dest)
+  expect_identical(readLines(sap), "kept")
 })
 
 test_that("create_project aborts on a non-empty destination", {

@@ -30,11 +30,18 @@
   if (is.null(pd) || !nrow(pd)) {
     return(character(0))
   }
-  symbols <- gsub("^`|`$", "", pd$text[pd$token %in% setdiff(.token_types, "STR_CONST")])
+  symbols <- gsub(
+    "^`|`$",
+    "",
+    pd$text[pd$token %in% setdiff(.token_types, "STR_CONST")]
+  )
   # A string constant contributes its identifier-shaped words: "prep: " gives
   # prep. They are source text, whatever the data hold.
   strings <- pd$text[pd$token == "STR_CONST"]
-  words <- unlist(regmatches(strings, gregexpr("[A-Za-z][A-Za-z0-9_.]*", strings)))
+  words <- unlist(regmatches(
+    strings,
+    gregexpr("[A-Za-z][A-Za-z0-9_.]*", strings)
+  ))
   text <- c(symbols, words)
   unique(text[grepl(.safe_name_pattern, text)])
 }
@@ -79,7 +86,11 @@
   if (is.null(meta) || !all(c("name", "type", "parent") %in% names(meta))) {
     return(character(0))
   }
-  branches <- meta[meta$type %in% "branch" & !is.na(meta$parent), , drop = FALSE]
+  branches <- meta[
+    meta$type %in% "branch" & !is.na(meta$parent),
+    ,
+    drop = FALSE
+  ]
   stats::setNames(as.character(branches$parent), branches$name)
 }
 
@@ -97,7 +108,9 @@
   vapply(
     seq_len(nrow(keys)),
     function(i) {
-      n <- sum(rows$parent == keys$parent[i] & rows$progress == keys$progress[i])
+      n <- sum(
+        rows$parent == keys$parent[i] & rows$progress == keys$progress[i]
+      )
       sprintf(
         "%s: %s branches %s",
         keys$parent[i],
@@ -115,7 +128,9 @@
 # the allowlist and the value is an integer (masked here) or an allowlisted
 # identifier. Anything else is withheld.
 .schema_status_line <- function(line, allowlist, mask_below) {
-  m <- regmatches(line, regexec("^( *)([A-Za-z][A-Za-z0-9_.]*): (.+)$", line))[[1]]
+  m <- regmatches(line, regexec("^( *)([A-Za-z][A-Za-z0-9_.]*): (.+)$", line))[[
+    1
+  ]]
   if (length(m) != 4L || !m[[3]] %in% allowlist) {
     return(NA_character_)
   }

@@ -336,7 +336,9 @@
   files <- meta[!is.na(meta$format) & meta$format == "file", , drop = FALSE]
   is_input <- vapply(
     files$name,
-    function(nm) !any(network$edges$from[network$edges$to == nm] %in% target_names),
+    function(nm) {
+      !any(network$edges$from[network$edges$to == nm] %in% target_names)
+    },
     logical(1)
   )
   unique(unlist(files$path[is_input]))
@@ -355,7 +357,11 @@
       path = p,
       declared = p %in% declared,
       undeclared_index = NA_integer_,
-      sha256_before = if (length(hit)) .as_chr(hit[[1]]$sha256) else NA_character_,
+      sha256_before = if (length(hit)) {
+        .as_chr(hit[[1]]$sha256)
+      } else {
+        NA_character_
+      },
       sha256_after = .sha256_file(p)
     )
     if (!entry$declared) {
@@ -515,18 +521,24 @@
 #'   without its name;
 #' * per target, `built` and `origin_run_id`: the run that built a reused
 #'   (skipped) target, found in the earlier ledgers in `path`, or `null`
-#'   when unknown.
+#'   when unknown;
+#' * `undecided`: each decision, check or counts chunk of the declared
+#'   decision documents whose status is not `decided` (`decision_id`,
+#'   `document`, `line`, `status`). It does not fail the audit: such a chunk
+#'   cannot reach the pipeline, and is an open item at release.
 #'
 #' @param path Directory the ledger is written to (e.g. `"docs/runs"`);
 #'   ignored by the clean-tree check.
 #' @param run_id The run id (`YYYYMMDD-HHMMSS`).
 #' @param reportable Names of targets whose values are dctools reports to
 #'   index.
-#' @param links `NULL` for the links [decision_links()] derives from
-#'   `documents` and the targets' commands, or a data frame with character
-#'   columns `decision_id`, `decision_status`, `target` and `role`, one row
-#'   per decision-target pair (a decision with no target has a row with
-#'   `target = NA`), used instead.
+#' @param links Links to add to those [decision_links()] derives from
+#'   `documents` and the targets' commands: `NULL`, or a data frame with
+#'   character columns `decision_id`, `decision_status`, `target` and `role`,
+#'   one row per decision-target pair (a decision with no target has a row
+#'   with `target = NA`). Given links never remove or override a derived
+#'   one: a given row for a pair the derivation has is dropped, and a derived
+#'   no-target row stays.
 #' @param extra_inputs Files the pipeline reads that are not
 #'   `format = "file"` targets.
 #' @param documents Decision and configuration files to hash; `NULL` for
@@ -581,12 +593,18 @@ write_run_ledger <- function(
   if (is.null(documents)) {
     documents <- .lock_documents(".")
   }
-  if (is.null(links)) {
-    links <- if (length(documents)) {
+  # Given links add to the derived ones; they never remove or override one.
+  links <- .merge_links(
+    if (length(documents)) {
       decision_links(documents, script = script, repo = ".")
-    } else {
-      NULL
-    }
+    },
+    links
+  )
+  declared_docs <- .lock_documents(".")
+  undecided <- if (length(declared_docs)) {
+    .undecided_chunks(.decision_chunk_index(declared_docs, "."))
+  } else {
+    list()
   }
   reports <- .load_reportable(store, reportable)
   root <- .git_root(repo)
@@ -606,9 +624,12 @@ write_run_ledger <- function(
   if (length(input_dirs) && !is.null(inputs_before)) {
     seen <- vapply(inputs_before, function(b) .as_chr(b$path), "")
     late <- setdiff(.files_under(input_dirs), seen)
-    inputs_before <- c(inputs_before, lapply(late, function(p) {
-      list(path = p, sha256 = NA_character_)
-    }))
+    inputs_before <- c(
+      inputs_before,
+      lapply(late, function(p) {
+        list(path = p, sha256 = NA_character_)
+      })
+    )
   }
   targets_block <- .add_origins(
     .targets_block(
@@ -644,6 +665,7 @@ write_run_ledger <- function(
       reporter = "silent"
     )),
     links = .links_block(links),
+    undecided = undecided,
     reportable = lapply(reportable, function(nm) {
       list(
         name = nm,

@@ -1,7 +1,14 @@
 test_that("read_packages strips comments and blanks, de-duplicates", {
   tmp <- withr::local_tempfile()
   writeLines(
-    c("dplyr", "  # a comment", "", "ggplot2  // trailing", "dplyr", "  tidyr "),
+    c(
+      "dplyr",
+      "  # a comment",
+      "",
+      "ggplot2  // trailing",
+      "dplyr",
+      "  tidyr "
+    ),
     tmp
   )
   expect_equal(read_packages(tmp), c("dplyr", "ggplot2", "tidyr"))

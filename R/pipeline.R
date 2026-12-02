@@ -594,7 +594,11 @@ read_debug_status <- function(debug_dir, target_name) {
   branch_lines <- character(0)
   if (!is.null(allowlist)) {
     is_branch <- progress$name %in% names(parents)
-    branch_lines <- .branch_lines(progress[ok, , drop = FALSE], parents, mask_below)
+    branch_lines <- .branch_lines(
+      progress[ok, , drop = FALSE],
+      parents,
+      mask_below
+    )
     listed <- ok & !is_branch & progress$name %in% allowlist
     withheld <- withheld + sum(ok & !is_branch & !listed) + sum(!ok)
     ok <- listed
@@ -1009,7 +1013,11 @@ run_targets_safe <- function(
   Sys.setenv(
     DCTOOLS_RUN_ID = run_id,
     DCTOOLS_DEBUG_DIR = normalizePath(debug_dir),
-    DCTOOLS_RUN_KIND = if (is.null(ledger)) "development" else "release_candidate"
+    DCTOOLS_RUN_KIND = if (is.null(ledger)) {
+      "development"
+    } else {
+      "release_candidate"
+    }
   )
 
   withCallingHandlers(
@@ -1053,7 +1061,10 @@ run_targets_safe <- function(
             manifest = manifest
           ),
           error = function(e) {
-            log_line("input hashing before the run failed: ", conditionMessage(e))
+            log_line(
+              "input hashing before the run failed: ",
+              conditionMessage(e)
+            )
             NULL
           }
         )
@@ -1127,7 +1138,11 @@ run_targets_safe <- function(
           env_packages = ledger$env_packages
         )
         audit <- audit_run(ledger_file)
-        state$out <- c(state$out, .format_audit_summary(audit, ledger_file))
+        state$out <- c(
+          state$out,
+          .format_audit_summary(audit, ledger_file),
+          .format_undecided(ledger_file)
+        )
         if (status == 0L && !identical(attr(audit, "verdict"), "PASS")) {
           status <- 3L
         }
@@ -1146,6 +1161,22 @@ run_targets_safe <- function(
       log_line("message: ", conditionMessage(m))
       invokeRestart("muffleMessage")
     }
+  )
+}
+
+# One line naming the decisions not yet decided, from the ledger: shown on
+# every run, never a failure.
+.format_undecided <- function(ledger_file) {
+  ledger <- jsonlite::read_json(ledger_file)
+  ids <- vapply(ledger$undecided, function(u) .as_chr(u$decision_id), "")
+  if (!length(ids)) {
+    return(character(0))
+  }
+  sprintf(
+    "%d decision%s not yet decided: %s",
+    length(ids),
+    if (length(ids) == 1L) "" else "s",
+    paste(ids, collapse = ", ")
   )
 }
 

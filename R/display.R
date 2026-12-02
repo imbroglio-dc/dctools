@@ -27,10 +27,21 @@
 #' @export
 show_count <- function(report, id) {
   if (!inherits(report, "dctools_report")) {
-    cli::cli_abort("{.arg report} must be a dctools report.", class = "dctools_display_error")
+    cli::cli_abort(
+      "{.arg report} must be a dctools report.",
+      class = "dctools_display_error"
+    )
   }
-  if (!is.character(id) || length(id) != 1L || startsWith(id, "~") || !id %in% names(report$counts)) {
-    cli::cli_abort("{.val {id}} is not a printed count of this report.", class = "dctools_display_error")
+  if (
+    !is.character(id) ||
+      length(id) != 1L ||
+      startsWith(id, "~") ||
+      !id %in% names(report$counts)
+  ) {
+    cli::cli_abort(
+      "{.val {id}} is not a printed count of this report.",
+      class = "dctools_display_error"
+    )
   }
   .display_count(report, id)
 }

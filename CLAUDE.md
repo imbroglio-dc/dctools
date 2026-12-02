@@ -64,6 +64,10 @@ friction goes to `workflow-feedback.md`, not the decision log.
   oldrel-1). Its R-devel job runs weekly (Mondays 06:00 UTC) and by hand, since R-devel
   builds every dependency from source. pkgdown and test-coverage run only on
   major-version releases (tags `vX.0.0`) or by hand (`workflow_dispatch`).
+- **Air formatting is the default.** Run `air format .` before every commit and keep
+  whatever it changes, even in files the change did not touch (Positron formats on save).
+  A large pure-formatting diff goes in its own `style:` commit, listed in
+  `.git-blame-ignore-revs`.
 - **Worktrees, not in-place branch switching.** Do each change in an isolated worktree:
   prefer the harness's native tool (`EnterWorktree`) over `git worktree add`, which creates
   state the harness can't track. Manual fallback: `.worktrees/<branch>/` (gitignored). This

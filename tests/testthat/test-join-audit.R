@@ -25,7 +25,10 @@ test_that("join_audit reports a match rate below 100% for partial matches", {
 test_that("join_audit warns on row inflation from duplicate right keys", {
   left <- data.frame(id = c(1, 2), x = c("a", "b"))
   right <- data.frame(id = c(1, 1, 2), y = c(10, 11, 20)) # key 1 duplicated
-  expect_warning(res <- join_audit(left, right, by = "id"), "inflat|grew|duplicate")
+  expect_warning(
+    res <- join_audit(left, right, by = "id"),
+    "inflat|grew|duplicate"
+  )
   a <- attr(res, "join_audit")
   expect_equal(a$joined_n, 3L)
   expect_true(a$joined_n > a$left_n)

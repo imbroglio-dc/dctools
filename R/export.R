@@ -64,33 +64,46 @@
   }
   code <- ledger$code
   env <- ledger$environment
-  targets <- Filter(Negate(is.null), lapply(ledger$targets, function(t) {
-    name <- .as_chr(t$name)
-    if (!name %in% allow) {
-      bump("targets")
-      return(NULL)
-    }
-    list(
-      name = name,
-      type = .as_chr(t$type),
-      format = .as_chr(t$format),
-      command = .as_chr(t$command),
-      status = .as_chr(t$status),
-      built = t$built,
-      origin_run_id = .as_chr(t$origin_run_id),
-      upstream = names_in(t$upstream),
-      functions = lapply(t$functions, function(f) {
-        list(
-          name = if (.as_chr(f$name) %in% allow) .as_chr(f$name) else NA_character_,
-          file = if (.as_chr(f$file) %in% paths) .as_chr(f$file) else NA_character_,
-          line_start = .int_or_na(f$line_start),
-          line_end = .int_or_na(f$line_end)
-        )
-      })
-    )
-  }))
+  targets <- Filter(
+    Negate(is.null),
+    lapply(ledger$targets, function(t) {
+      name <- .as_chr(t$name)
+      if (!name %in% allow) {
+        bump("targets")
+        return(NULL)
+      }
+      list(
+        name = name,
+        type = .as_chr(t$type),
+        format = .as_chr(t$format),
+        command = .as_chr(t$command),
+        status = .as_chr(t$status),
+        built = t$built,
+        origin_run_id = .as_chr(t$origin_run_id),
+        upstream = names_in(t$upstream),
+        functions = lapply(t$functions, function(f) {
+          list(
+            name = if (.as_chr(f$name) %in% allow) {
+              .as_chr(f$name)
+            } else {
+              NA_character_
+            },
+            file = if (.as_chr(f$file) %in% paths) {
+              .as_chr(f$file)
+            } else {
+              NA_character_
+            },
+            line_start = .int_or_na(f$line_start),
+            line_end = .int_or_na(f$line_end)
+          )
+        })
+      )
+    })
+  )
   provenance_entry <- function(p) {
-    ok <- all(c(.as_chr(p$report), .as_chr(p$id), .as_chr(p$target)) %in% allow) &&
+    ok <- all(
+      c(.as_chr(p$report), .as_chr(p$id), .as_chr(p$target)) %in% allow
+    ) &&
       (is.na(.as_chr(p$file)) || .as_chr(p$file) %in% paths)
     if (!ok) {
       bump("provenance")
@@ -104,34 +117,52 @@
       line_start = .int_or_na(p$line_start),
       line_end = .int_or_na(p$line_end),
       code = .as_chr(p$code),
-      function_name = if (is.na(fn) || fn %in% allow || startsWith(fn, "(")) fn else NA_character_,
-      function_file = if (.as_chr(p$function_file) %in% paths) .as_chr(p$function_file) else NA_character_,
+      function_name = if (is.na(fn) || fn %in% allow || startsWith(fn, "(")) {
+        fn
+      } else {
+        NA_character_
+      },
+      function_file = if (.as_chr(p$function_file) %in% paths) {
+        .as_chr(p$function_file)
+      } else {
+        NA_character_
+      },
       function_line_start = .int_or_na(p$function_line_start),
       function_line_end = .int_or_na(p$function_line_end),
       target = .as_chr(p$target)
     )
   }
-  links <- Filter(Negate(is.null), lapply(ledger$links, function(l) {
-    id <- .as_chr(l$decision_id)
-    target <- .as_chr(l$target)
-    if (
-      is.na(id) || !grepl(id, documents_text, fixed = TRUE) ||
-        (!is.na(target) && !target %in% allow)
-    ) {
-      bump("links")
-      return(NULL)
-    }
-    list(
-      decision_id = id,
-      decision_status = if (grepl(.safe_name_pattern, .as_chr(l$decision_status))) {
-        .as_chr(l$decision_status)
-      } else {
-        NA_character_
-      },
-      target = target,
-      role = if (.as_chr(l$role) %in% c("args", "evidence")) .as_chr(l$role) else NA_character_
-    )
-  }))
+  links <- Filter(
+    Negate(is.null),
+    lapply(ledger$links, function(l) {
+      id <- .as_chr(l$decision_id)
+      target <- .as_chr(l$target)
+      if (
+        is.na(id) ||
+          !grepl(id, documents_text, fixed = TRUE) ||
+          (!is.na(target) && !target %in% allow)
+      ) {
+        bump("links")
+        return(NULL)
+      }
+      list(
+        decision_id = id,
+        decision_status = if (
+          grepl(.safe_name_pattern, .as_chr(l$decision_status))
+        ) {
+          .as_chr(l$decision_status)
+        } else {
+          NA_character_
+        },
+        target = target,
+        role = if (.as_chr(l$role) %in% c("args", "evidence")) {
+          .as_chr(l$role)
+        } else {
+          NA_character_
+        }
+      )
+    })
+  )
   out <- list(
     export = list(
       schema_version = .export_schema_version,
@@ -202,12 +233,15 @@
     }),
     input_stability = if (is.list(ledger$input_stability)) {
       lapply(ledger$input_stability, function(e) {
-        path_entry(e$path, list(
-          declared = isTRUE(e$declared),
-          undeclared_index = .int_or_na(e$undeclared_index),
-          sha256_before = .as_chr(e$sha256_before),
-          sha256_after = .as_chr(e$sha256_after)
-        ))
+        path_entry(
+          e$path,
+          list(
+            declared = isTRUE(e$declared),
+            undeclared_index = .int_or_na(e$undeclared_index),
+            sha256_before = .as_chr(e$sha256_before),
+            sha256_after = .as_chr(e$sha256_after)
+          )
+        )
       })
     },
     documents = lapply(ledger$documents, function(d) {
@@ -216,28 +250,40 @@
     targets = targets,
     outdated = names_in(ledger$outdated),
     links = links,
-    reportable = Filter(Negate(is.null), lapply(ledger$reportable, function(r) {
-      if (!.as_chr(r$name) %in% allow) {
-        bump("targets")
-        return(NULL)
-      }
-      list(name = .as_chr(r$name), available = isTRUE(r$available))
-    })),
+    reportable = Filter(
+      Negate(is.null),
+      lapply(ledger$reportable, function(r) {
+        if (!.as_chr(r$name) %in% allow) {
+          bump("targets")
+          return(NULL)
+        }
+        list(name = .as_chr(r$name), available = isTRUE(r$available))
+      })
+    ),
     records = lapply(ledger$records, function(r) {
-      path_entry(r$path, list(
-        sha256 = .as_chr(r$sha256),
-        stamps = lapply(r$stamps, function(s) {
-          list(
-            run_id = .as_chr(s$run_id),
-            sha = .as_chr(s$sha),
-            dctools_version = .as_chr(s$dctools_version),
-            objects = names_in(names(s$objects))
-          )
-        })
-      ))
+      path_entry(
+        r$path,
+        list(
+          sha256 = .as_chr(r$sha256),
+          stamps = lapply(r$stamps, function(s) {
+            list(
+              run_id = .as_chr(s$run_id),
+              sha = .as_chr(s$sha),
+              dctools_version = .as_chr(s$dctools_version),
+              objects = names_in(names(s$objects))
+            )
+          })
+        )
+      )
     }),
-    provenance = Filter(Negate(is.null), lapply(ledger$provenance, provenance_entry)),
-    unprovenanced = Filter(Negate(is.null), lapply(ledger$unprovenanced, provenance_entry))
+    provenance = Filter(
+      Negate(is.null),
+      lapply(ledger$provenance, provenance_entry)
+    ),
+    unprovenanced = Filter(
+      Negate(is.null),
+      lapply(ledger$unprovenanced, provenance_entry)
+    )
   )
   out$export$withheld <- withheld
   out
@@ -299,7 +345,12 @@ export_run_evidence <- function(
   }
   ledger <- jsonlite::read_json(ledger_path, simplifyVector = FALSE)
   if (is.null(result)) {
-    result <- audit_run(ledger_path, store = store, script = script, repo = repo)
+    result <- audit_run(
+      ledger_path,
+      store = store,
+      script = script,
+      repo = repo
+    )
   }
   manifest <- .read_manifest(script)
   allow <- .output_allowlist(manifest$name, repo)
@@ -327,7 +378,9 @@ export_run_evidence <- function(
     digits = NA
   )
   public_result <- result
-  public_result$detail <- lapply(seq_len(nrow(result)), function(i) character(0))
+  public_result$detail <- lapply(seq_len(nrow(result)), function(i) {
+    character(0)
+  })
   writeLines(
     c(
       .render_audit_md(exported, public_result),

@@ -24,7 +24,9 @@ A data frame with character columns \code{decision_id},
 by decision, target and role, as \code{\link[=write_run_ledger]{write_run_ledger()}} and
 \code{\link[=computation_lock]{computation_lock()}} take. A label used by two decision chunks, within
 or across documents, is an error of class
-\code{dctools_decision_duplicate_error}.
+\code{dctools_decision_duplicate_error}; a decision chunk whose \verb{#|} options
+are not valid YAML is an error of class \code{dctools_decision_options_error}
+naming its document and line.
 }
 \description{
 The links the computation lock and the run ledger record, derived instead
@@ -32,7 +34,7 @@ of hand-written. A target whose command is \verb{decision_args(<document>, "<key
 or a file target holding one, is that decision's args target (role
 \code{"args"}). A target whose top-level call passes an args target as an
 argument, by position or by name, applies it (role \code{"applies"}). A
-decided decision or check chunk with no args target has one row with
+decided decision, check or counts chunk with no args target has one row with
 \code{target = NA}, so the run audit's decision check fails until it is wired;
 a chunk not yet decided is an open item (\code{\link[=read_open_items]{read_open_items()}}), not a
 missing target. Commands come from \code{targets::tar_manifest()}; the documents
