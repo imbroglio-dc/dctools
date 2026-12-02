@@ -40,23 +40,6 @@
     says there is no `plan-v*` baseline.
   * Test fixtures and examples use snake_case labels.
 
-* **Release bundle: deliverables and nested known-answer tests** (audit
-  AUD-028, AUD-029, AUD-032).
-  * A `document_linked` receipt, `not_established` ("no report target check
-    in this dctools version: read each deliverable"). A requirements file
-    that does not declare `document_linked` reads it as `optional`; unknown
-    checks are still a `requirements:missing` blocker.
-  * The checklist's information section has one line per declared
-    deliverable: "<path>: numbers not checked by tooling; read it." The
-    checklist's `information$deliverables` lists them.
-  * Each declared deliverable that is not among the run ledger's records is
-    a waivable `deliverable:unrecorded:<path>` blocker (both sides
-    normalised to paths relative to the project root).
-  * `known_answer_checked` is `fail` for a directory with a `test*.R` file
-    in a subdirectory, which `testthat::test_dir()` does not run ("test
-    files in subdirectories of <dir> are not run by test_dir(); move them to
-    the top level").
-
 # dctools 0.2.0
 
 * **Decided settings, part 4: release, ledger, runner and scaffold**

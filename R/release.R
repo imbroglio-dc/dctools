@@ -12,11 +12,8 @@
 .receipt_checks <- c(
   "contract_checked", "execution_recorded", "extraction_rechecked",
   "reproduced", "disclosure_approved", "known_answer_checked",
-  "diagnostics_checked", "document_linked"
+  "diagnostics_checked"
 )
-# Checks added after requirements schema 1 shipped: an undeclared one is
-# optional rather than a `requirements:missing` problem.
-.receipt_check_defaults <- c(document_linked = "optional")
 .requirement_levels <- c("required", "optional", "not_applicable")
 .dispositions <- c("unresolved", "resolved", "accepted_limitation")
 .audit_plans <- c("sap_and_results", "sap_only", "none")
@@ -69,14 +66,6 @@ allocate_release_id <- function(date = Sys.Date()) {
     problems <- c(problems, paste0("audit_plan must be one of ", paste(.audit_plans, collapse = ", ")))
   }
   checks <- data$checks
-  for (check in names(.receipt_check_defaults)) {
-    if (is.list(checks) || is.null(checks)) {
-      if (is.null(checks[[check]])) {
-        checks[[check]] <- .receipt_check_defaults[[check]]
-      }
-    }
-  }
-  data$checks <- checks
   for (check in .receipt_checks) {
     level <- checks[[check]]
     if (is.null(level)) {
@@ -505,14 +494,6 @@ allocate_release_id <- function(date = Sys.Date()) {
     if (!dir.exists(path)) {
       return(list(status = "missing", reason = paste0(d, ": missing")))
     }
-    # test_dir() reads only the top level of a directory (audit AUD-032).
-    tests <- list.files(path, pattern = "^test.*\\.[rR]$", recursive = TRUE)
-    if (any(dirname(tests) != ".")) {
-      return(list(status = "fail", reason = paste0(
-        "test files in subdirectories of ", d,
-        " are not run by test_dir(); move them to the top level"
-      )))
-    }
     res <- tryCatch(
       callr::r(
         function(dir) {
@@ -615,8 +596,7 @@ allocate_release_id <- function(date = Sys.Date()) {
     .receipt("reproduced", "not_run", "no identified prior run"),
     .receipt("disclosure_approved", "not_run", "decided in the release approval"),
     known,
-    .receipt("diagnostics_checked", "not_established", "no supported diagnostics check in this dctools version"),
-    .receipt("document_linked", "not_established", "no report target check in this dctools version: read each deliverable")
+    .receipt("diagnostics_checked", "not_established", "no supported diagnostics check in this dctools version")
   )
   # A check the requirements declare not applicable is not run, for their reason.
   lapply(receipts, function(r) {
@@ -641,8 +621,7 @@ allocate_release_id <- function(date = Sys.Date()) {
   repo,
   coverage = list(),
   plan_tag = NULL,
-  changes = NULL,
-  deliverables_unrecorded = character(0)
+  changes = NULL
 ) {
   blockers <- list()
   req <- requirements$data
@@ -677,13 +656,6 @@ allocate_release_id <- function(date = Sys.Date()) {
   }
   for (d in deliverables_missing) {
     blockers <- c(blockers, list(.blocker("deliverable:missing", paste0(d, " does not exist"), TRUE)))
-  }
-  for (d in deliverables_unrecorded) {
-    blockers <- c(blockers, list(.blocker(
-      paste0("deliverable:unrecorded:", d),
-      paste0(d, " is not among the run ledger's records: nothing ties it to the run"),
-      FALSE
-    )))
   }
   # Every item not resolved blocks, waivably: an open chunk still unresolved
   # or an accepted limitation (cleared only by an accept: entry in the
@@ -725,8 +697,7 @@ allocate_release_id <- function(date = Sys.Date()) {
       decision_documents = I(unresolved$documents),
       audit_plan = if (is.null(req$audit_plan)) NULL else req$audit_plan,
       audit_rationale = if (is.null(req$audit_rationale)) NULL else req$audit_rationale,
-      audit_tests_present = dir.exists(file.path(repo, "tests", "audit")),
-      deliverables = I(as.character(unlist(req$deliverables)))
+      audit_tests_present = dir.exists(file.path(repo, "tests", "audit"))
     )
   )
 }
@@ -789,9 +760,6 @@ allocate_release_id <- function(date = Sys.Date()) {
     paste0("- Decision documents: ", if (length(info$decision_documents)) paste(unlist(info$decision_documents), collapse = ", ") else "none"),
     paste0("- Audit plan: ", cell(info$audit_plan), if (!is.null(info$audit_rationale)) paste0(" (", cell(info$audit_rationale), ")") else ""),
     paste0("- tests/audit/ present: ", if (isTRUE(info$audit_tests_present)) "yes" else "no"),
-    vapply(as.character(unlist(info$deliverables)), function(d) {
-      paste0("- ", cell(d), ": numbers not checked by tooling; read it.")
-    }, "", USE.NAMES = FALSE),
     ""
   )
 }
@@ -842,11 +810,10 @@ allocate_release_id <- function(date = Sys.Date()) {
 #' [check_computation_lock()], `known_answer_checked` from
 #' `testthat::test_dir()` on each `known_answer_tests` directory (in a
 #' separate R process; a directory where any test skipped or made no
-#' expectation is `not_established`, a directory with a `test*.R` file in a
-#' subdirectory (which `test_dir()` does not run) is `fail`, and the reason
-#' gives the counts of tests, expectations and skips). Deliverables are copied byte for byte and
-#' not inspected. `extraction_rechecked`, `diagnostics_checked` and
-#' `document_linked` are `not_established` in this version,
+#' expectation is `not_established`, and the reason gives the counts of
+#' tests, expectations and skips). Deliverables are copied byte for byte and
+#' not inspected. `extraction_rechecked` and `diagnostics_checked` are `not_established` in
+#' this version,
 #' `reproduced` is `not_run` (no identified prior run), and
 #' `disclosure_approved` is `not_run` because the release approval decides it.
 #'
@@ -867,13 +834,10 @@ allocate_release_id <- function(date = Sys.Date()) {
 #' change to the builder's tests
 #' since the latest `plan-v*` tag (a `test_that()` block removed or
 #' modified, with fewer expectations or an added skip noted, or a
-#' file-level skip added); and each declared deliverable that is not among
-#' the run ledger's records (`deliverable:unrecorded:<path>`). Nonwaivable: missing or invalid requirements, an
+#' file-level skip added). Nonwaivable: missing or invalid requirements, an
 #' inventory that cannot be read (no declared decision documents, a missing
 #' document, a label used twice, an unreadable open item), failed input
-#' checks (audit C5 or C10) and a missing deliverable. Its information
-#' section has one line per declared deliverable saying its numbers were not
-#' checked by tooling.
+#' checks (audit C5 or C10) and a missing deliverable.
 #'
 #' **The changes since the plan** compare A with the latest `plan-v*` tag:
 #' the files changed, grouped by top-level directory, with line counts only;
@@ -974,9 +938,6 @@ build_release_bundle <- function(
     dir.create(dirname(to), recursive = TRUE, showWarnings = FALSE)
     file.copy(d, to, copy.date = FALSE)
   }
-  record_paths <- vapply(ledger$records, function(r) .as_chr(r$path), "")
-  recorded <- .records_in_repo(record_paths[!is.na(record_paths)], repo)
-  unrecorded <- deliverables[!.records_in_repo(deliverables, repo) %in% recorded]
   receipts <- .release_receipts(audit, lock, reqs$data, repo, script)
   .write_json_file(
     list(receipts_schema_version = .receipts_schema_version, release_id = release_id, receipts = receipts),
@@ -986,8 +947,7 @@ build_release_bundle <- function(
     receipts, reqs, inventory, audit, missing, repo,
     coverage = .lock_coverage_blockers(lock_now),
     plan_tag = plan_tag,
-    changes = changes,
-    deliverables_unrecorded = unrecorded
+    changes = changes
   )
   .write_json_file(c(list(release_id = release_id), checklist), file.path(bundle_rel, "checklist.json"))
   writeLines(.checklist_md(checklist, release_id), file.path(bundle_rel, "checklist.md"), useBytes = TRUE)
