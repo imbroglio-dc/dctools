@@ -34,8 +34,11 @@ Creates a project of one of two archetypes:
 \code{.gitignore}, an initialised \code{renv} project (lockfile, which records the R
 version, and a guarded activation \code{.Rprofile}), \verb{<name>.Rproj}, a README
 stub, the \verb{memos/} state stack, \code{contracts/requirements.yml} declaring
-\code{docs/sap/sap.qmd} as a decision document (the SAP itself is the
-\code{project-setup} skill's template; only \verb{docs/sap/} is created), and an
+\code{docs/sap/sap.qmd} as a decision document, a content-free placeholder
+at that path when none exists (no headings or guidance, which are the
+\code{project-setup} skill's template; one open item, so a release blocks
+until the plan is written; a \code{dctools-sap-placeholder} marker comment
+says it may be replaced), and an
 optional \code{targets} pipeline stub that attaches no packages and names the
 disclosure-safe runner).
 If \code{renv} isn't installed, initialisation is skipped with a warning rather

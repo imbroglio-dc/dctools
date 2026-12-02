@@ -121,8 +121,21 @@ test_that("create_project(type = 'analysis') declares the decision documents", {
   expect_identical(req$decision_documents, "docs/sap/sap.qmd")
   expect_identical(.declared_documents(dest), "docs/sap/sap.qmd")
   expect_true(dir.exists(file.path(dest, "docs", "sap")))
-  # The SAP itself is the project-setup skill's template.
-  expect_false(file.exists(file.path(dest, "docs", "sap", "sap.qmd")))
+  # A content-free placeholder, so the declaration does not dangle: no
+  # headings (the plan's structure is the project-setup template), one open
+  # item that blocks a release, and the marker project-setup replaces it by.
+  sap <- file.path(dest, "docs", "sap", "sap.qmd")
+  expect_true(file.exists(sap))
+  text <- readLines(sap)
+  expect_false(any(grepl("^#+ ", text)))
+  expect_true(any(grepl("dctools-sap-placeholder", text, fixed = TRUE)))
+  items <- read_open_items(repo = dest)
+  expect_identical(items$id, "sap_not_written")
+  expect_identical(items$disposition, "unresolved")
+  # An existing SAP is never overwritten.
+  writeLines("kept", sap)
+  .write_requirements_stub(dest)
+  expect_identical(readLines(sap), "kept")
 })
 
 test_that("create_project aborts on a non-empty destination", {

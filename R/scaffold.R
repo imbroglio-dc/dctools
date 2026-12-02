@@ -40,8 +40,11 @@ make_file_dirs <- function(path = ".", code = TRUE, data = TRUE, output = TRUE,
 #'   `.gitignore`, an initialised `renv` project (lockfile, which records the R
 #'   version, and a guarded activation `.Rprofile`), `<name>.Rproj`, a README
 #'   stub, the `memos/` state stack, `contracts/requirements.yml` declaring
-#'   `docs/sap/sap.qmd` as a decision document (the SAP itself is the
-#'   `project-setup` skill's template; only `docs/sap/` is created), and an
+#'   `docs/sap/sap.qmd` as a decision document, a content-free placeholder
+#'   at that path when none exists (no headings or guidance, which are the
+#'   `project-setup` skill's template; one open item, so a release blocks
+#'   until the plan is written; a `dctools-sap-placeholder` marker comment
+#'   says it may be replaced), and an
 #'   optional `targets` pipeline stub that attaches no packages and names the
 #'   disclosure-safe runner).
 #'   If `renv` isn't installed, initialisation is skipped with a warning rather
@@ -349,14 +352,18 @@ create_project <- function(name, path = ".", type = c("analysis", "package"),
   ), fs::path(dest, "_targets.R"))
 }
 
-# contracts/requirements.yml with the decision documents declared. The SAP
-# itself (docs/sap/sap.qmd) is the project-setup skill's template, not
-# written here; its directory is.
+# contracts/requirements.yml with the decision documents declared, and a
+# placeholder at the declared SAP path when none exists, so the declaration
+# never dangles. The placeholder has no content: the plan's structure is the
+# project-setup skill's template, which replaces it (the marker comment says
+# so). Its one open item blocks a release until the plan is written.
 .write_requirements_stub <- function(dest) {
   fs::dir_create(fs::path(dest, "contracts"))
   fs::dir_create(fs::path(dest, "docs", "sap"))
-  keep <- fs::path(dest, "docs", "sap", ".gitkeep")
-  if (!fs::file_exists(keep)) fs::file_create(keep)
+  sap <- fs::path(dest, "docs", "sap", "sap.qmd")
+  if (!fs::file_exists(sap)) {
+    writeLines(.sap_placeholder, sap)
+  }
   writeLines(c(
     "# Project requirements: frozen from the plan-v* tag. The release",
     "# requirements (release_approver, audit_plan, checks) are added when the",
@@ -414,3 +421,23 @@ create_project <- function(name, path = ".", type = c("analysis", "package"),
     gert::git_commit("Initial project scaffold", repo = dest)
   })
 }
+
+.sap_placeholder <- c(
+  "---",
+  "title: \"Statistical analysis plan (placeholder)\"",
+  "---",
+  "",
+  "<!-- dctools-sap-placeholder: written by dctools::create_project() so the",
+  "     declared decision document exists. The project-setup skill replaces",
+  "     this file with the SAP template. -->",
+  "",
+  "```{r}",
+  "#| label: sap_not_written",
+  "#| kind: open",
+  "sap_not_written <- list(",
+  "  question = \"Write the statistical analysis plan from the project-setup template\",",
+  "  owner = \"statistician\",",
+  "  disposition = \"unresolved\"",
+  ")",
+  "```"
+)
