@@ -1,3 +1,40 @@
+# dctools 0.2.2
+
+* **Decided settings: the owner's review of 0.2.0 (2026-12-01).**
+  * **Breaking: given links add to the derived ones.** In
+    `computation_lock()` and `write_run_ledger()` (and so
+    `run_targets_safe(ledger = )`), `links` no longer replaces the links
+    derived from the decision documents: a given row for a pair the
+    derivation has is dropped, and a derived no-target row stays until the
+    code reads the decision. Such a row's lock entry has reason
+    `"no args target"`.
+  * **Breaking: a function name defined twice anywhere in project code is
+    an error** (`dctools_lock_ambiguous_function`), not only one the lock
+    uses. Project code excludes `renv/` and `packrat/`.
+  * Function hashes drop the serialization header, so they no longer change
+    with the R version. Every hash in an existing lock changes once.
+  * A hashed function's dependencies include the project S3 methods
+    (`<name>.<class>`) of every name it reaches. Its lock entry lists, as
+    `unnamespaced`, default-package functions it passes by value without
+    `pkg::` (`lapply(x, median)`), and, as `globals`, the project globals
+    it reads; the review table shows both.
+  * A decided `kind: counts` chunk that nothing reads is a no-target link
+    and a lock coverage item; a counts chunk need not name a rule.
+  * A decision chunk whose `#|` options are not valid YAML is an error
+    naming its document and line, wherever the documents are read.
+  * A decision or check chunk not yet decided needs `authority` (its
+    owner); without it the inventory cannot be read.
+  * The run ledger records `undecided`: the decision, check and counts
+    chunks not yet decided. The runner prints one line naming them. It does
+    not fail the audit.
+  * Lock coverage blockers at release are keyed by their reason
+    (`lock:no_target:<decision>:no-args-target`), not numbered `#2`, `#3`,
+    so an acceptance stays with its item.
+  * `create_project(type = "analysis")` writes a content-free placeholder
+    at `docs/sap/sap.qmd` when none exists: no headings, one open item
+    (`sap_not_written`) that blocks a release, and a
+    `dctools-sap-placeholder` marker for project-setup to replace it by.
+
 # dctools 0.2.1
 
 * **Decided settings: the owner's decisions of 2026-12-01** (decided-settings
