@@ -33,7 +33,9 @@ release_item <- function(id, disposition = "unresolved") {
     "#| kind: open",
     sprintf(
       "%s <- list(question = 'Item %s', owner = 'owner-login', disposition = '%s')",
-      id, id, disposition
+      id,
+      id,
+      disposition
     ),
     "```",
     ""
@@ -41,13 +43,30 @@ release_item <- function(id, disposition = "unresolved") {
 }
 
 write_sap <- function(proj, chunks = list()) {
-  dir.create(file.path(proj, "docs", "sap"), recursive = TRUE, showWarnings = FALSE)
-  writeLines(c("# Plan (synthetic)", "", unlist(chunks)), file.path(proj, "docs", "sap", "sap.qmd"))
+  dir.create(
+    file.path(proj, "docs", "sap"),
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+  writeLines(
+    c("# Plan (synthetic)", "", unlist(chunks)),
+    file.path(proj, "docs", "sap", "sap.qmd")
+  )
 }
 
 commit_all <- function(proj, message) {
-  system2("git", c("-C", proj, "add", "-A", "--", "contracts", "docs", "tests", "R"), stdout = TRUE, stderr = TRUE)
-  system2("git", c("-C", proj, "commit", "-q", "-m", shQuote(message)), stdout = TRUE, stderr = TRUE)
+  system2(
+    "git",
+    c("-C", proj, "add", "-A", "--", "contracts", "docs", "tests", "R"),
+    stdout = TRUE,
+    stderr = TRUE
+  )
+  system2(
+    "git",
+    c("-C", proj, "commit", "-q", "-m", shQuote(message)),
+    stdout = TRUE,
+    stderr = TRUE
+  )
 }
 
 # Commits the release inputs as A and reruns the pipeline from A, as a
@@ -55,15 +74,28 @@ commit_all <- function(proj, message) {
 # `before_plan(proj)` edits the inputs before they are committed; with
 # `plan = TRUE` they are tagged plan-v1, and `after_plan(proj)` then edits
 # them before A is committed.
-release_fixture <- function(requirements = release_requirements(), items = list(),
-                            known_test = "expect_true(TRUE)", lock = TRUE, plan = TRUE,
-                            before_plan = NULL, after_plan = NULL, env = parent.frame()) {
+release_fixture <- function(
+  requirements = release_requirements(),
+  items = list(),
+  known_test = "expect_true(TRUE)",
+  lock = TRUE,
+  plan = TRUE,
+  before_plan = NULL,
+  after_plan = NULL,
+  env = parent.frame()
+) {
   proj <- copy_fixture(env = env)
   dir.create(file.path(proj, "contracts"))
   dir.create(file.path(proj, "tests", "known"), recursive = TRUE)
-  yaml::write_yaml(requirements, file.path(proj, "contracts", "requirements.yml"))
+  yaml::write_yaml(
+    requirements,
+    file.path(proj, "contracts", "requirements.yml")
+  )
   write_sap(proj, items)
-  writeLines(sprintf("test_that('known answer', { %s })", known_test), file.path(proj, "tests", "known", "test-known.R"))
+  writeLines(
+    sprintf("test_that('known answer', { %s })", known_test),
+    file.path(proj, "tests", "known", "test-known.R")
+  )
   if (!is.null(before_plan)) {
     before_plan(proj)
   }
@@ -72,12 +104,21 @@ release_fixture <- function(requirements = release_requirements(), items = list(
   }
   commit_all(proj, "release-inputs")
   if (plan) {
-    system2("git", c("-C", proj, "tag", "plan-v1"), stdout = TRUE, stderr = TRUE)
+    system2(
+      "git",
+      c("-C", proj, "tag", "plan-v1"),
+      stdout = TRUE,
+      stderr = TRUE
+    )
   }
   if (!is.null(after_plan)) {
     after_plan(proj)
     if (lock) {
-      write_computation_lock(fixture_links(), script = "_targets.R", repo = proj)
+      write_computation_lock(
+        fixture_links(),
+        script = "_targets.R",
+        repo = proj
+      )
     }
     commit_all(proj, "after the plan")
   }
@@ -88,26 +129,37 @@ release_fixture <- function(requirements = release_requirements(), items = list(
   unlink(file.path(proj, "output", "record.html"))
   before <- withr::with_dir(
     proj,
-    .inputs_before("_targets.R", documents = "decisions.yml", input_dirs = "data/raw")
+    .inputs_before(
+      "_targets.R",
+      documents = "decisions.yml",
+      input_dirs = "data/raw"
+    )
   )
-  res <- run_rscript(proj, "run.R", env = c(DCTOOLS_RUN_ID = fixture_run_id, FIXTURE_FAIL = "0"))
+  res <- run_rscript(
+    proj,
+    "run.R",
+    env = c(DCTOOLS_RUN_ID = fixture_run_id, FIXTURE_FAIL = "0")
+  )
   if (res$status != 0L) {
     stop("release fixture run failed: ", res$stderr)
   }
-  withr::with_dir(proj, write_run_ledger(
-    path = "docs/runs",
-    run_id = fixture_run_id,
-    reportable = "evidence",
-    links = fixture_links(),
-    documents = "decisions.yml",
-    records = "output/record.html",
-    store = "_targets",
-    script = "_targets.R",
-    exit_code = 0L,
-    inputs_before = before,
-    input_dirs = "data/raw",
-    env_packages = "jsonlite"
-  ))
+  withr::with_dir(
+    proj,
+    write_run_ledger(
+      path = "docs/runs",
+      run_id = fixture_run_id,
+      reportable = "evidence",
+      links = fixture_links(),
+      documents = "decisions.yml",
+      records = "output/record.html",
+      store = "_targets",
+      script = "_targets.R",
+      exit_code = 0L,
+      inputs_before = before,
+      input_dirs = "data/raw",
+      env_packages = "jsonlite"
+    )
+  )
   # A file that is not a run record; the bundle copies a deliverable and does
   # not inspect it.
   writeLines(
@@ -129,7 +181,10 @@ build_copy <- function(proj, release_id = "rel-20261105-abcdef", lock = TRUE) {
 }
 
 bundle_json <- function(proj, file, release_id = "rel-20261105-abcdef") {
-  jsonlite::read_json(file.path(proj, "evidence", "releases", release_id, file), simplifyVector = FALSE)
+  jsonlite::read_json(
+    file.path(proj, "evidence", "releases", release_id, file),
+    simplifyVector = FALSE
+  )
 }
 
 blocker_ids <- function(proj) {
@@ -151,33 +206,81 @@ test_that("a clean candidate gives passing receipts, no blockers and a manifest 
   out <- build_copy(proj)
   dir <- file.path(proj, out$dir)
   receipts <- bundle_json(proj, "receipts.json")$receipts
-  outcomes <- stats::setNames(vapply(receipts, `[[`, "", "outcome"), vapply(receipts, `[[`, "", "check"))
+  outcomes <- stats::setNames(
+    vapply(receipts, `[[`, "", "outcome"),
+    vapply(receipts, `[[`, "", "check")
+  )
   expect_identical(
-    outcomes[c("contract_checked", "execution_recorded", "known_answer_checked",
-               "reproduced", "disclosure_approved")],
-    c(contract_checked = "pass", execution_recorded = "pass", known_answer_checked = "pass",
-      reproduced = "not_run", disclosure_approved = "not_run")
+    outcomes[c(
+      "contract_checked",
+      "execution_recorded",
+      "known_answer_checked",
+      "reproduced",
+      "disclosure_approved"
+    )],
+    c(
+      contract_checked = "pass",
+      execution_recorded = "pass",
+      known_answer_checked = "pass",
+      reproduced = "not_run",
+      disclosure_approved = "not_run"
+    )
   )
   expect_false("render_checked" %in% names(outcomes))
   expect_identical(blocker_ids(proj), character(0))
   expect_identical(out$n_blockers, 0L)
   diag <- Filter(function(r) r$check == "diagnostics_checked", receipts)[[1]]
-  expect_identical(diag[c("outcome", "reason")], list(outcome = "not_run", reason = "not applicable: No model is fitted."))
+  expect_identical(
+    diag[c("outcome", "reason")],
+    list(outcome = "not_run", reason = "not applicable: No model is fitted.")
+  )
 
   manifest <- bundle_json(proj, "manifest.json")
-  files <- sort(list.files(dir, recursive = TRUE, all.files = TRUE), method = "radix")
-  expect_identical(vapply(manifest$artifacts, `[[`, "", "path"), setdiff(files, "manifest.json"))
+  files <- sort(
+    list.files(dir, recursive = TRUE, all.files = TRUE),
+    method = "radix"
+  )
+  expect_identical(
+    vapply(manifest$artifacts, `[[`, "", "path"),
+    setdiff(files, "manifest.json")
+  )
   for (a in manifest$artifacts) {
-    expect_identical(a$sha256, digest::digest(file = file.path(dir, a$path), algo = "sha256"), info = a$path)
+    expect_identical(
+      a$sha256,
+      digest::digest(file = file.path(dir, a$path), algo = "sha256"),
+      info = a$path
+    )
   }
   expect_true("deliverables/output/record.html" %in% files)
   expect_false(any(startsWith(files, "render/")))
-  expect_true(all(c("run/ledger.json", "run/audit.md", "receipts.json", "checklist.md", ".gitattributes") %in% files))
+  expect_true(all(
+    c(
+      "run/ledger.json",
+      "run/audit.md",
+      "receipts.json",
+      "checklist.md",
+      ".gitattributes"
+    ) %in%
+      files
+  ))
   # The digest is of the blob git committed at A (on Windows the working-tree
   # copy may have CRLF line endings).
   blob <- tempfile()
-  system2("git", c("-C", shQuote(proj), "cat-file", "blob", "HEAD:contracts/requirements.yml"), stdout = blob)
-  expect_identical(manifest$requirements_sha256, digest::digest(file = blob, algo = "sha256"))
+  system2(
+    "git",
+    c(
+      "-C",
+      shQuote(proj),
+      "cat-file",
+      "blob",
+      "HEAD:contracts/requirements.yml"
+    ),
+    stdout = blob
+  )
+  expect_identical(
+    manifest$requirements_sha256,
+    digest::digest(file = blob, algo = "sha256")
+  )
   expect_identical(manifest$manifest_schema_version, 2L)
   expect_identical(manifest$documents[[1]]$path, "docs/sap/sap.qmd")
   expect_null(manifest$unresolved_sha256)
@@ -185,11 +288,23 @@ test_that("a clean candidate gives passing receipts, no blockers and a manifest 
   expect_identical(checklist$checklist_schema_version, 2L)
   expect_identical(checklist$information$plan_tag, "plan-v1")
   expect_length(checklist$changes_since_plan$files, 0L)
-  expect_identical(manifest$analysis_commit, system2("git", c("-C", proj, "rev-parse", "HEAD"), stdout = TRUE))
-  expect_identical(out$manifest_sha256, digest::digest(file = file.path(dir, "manifest.json"), algo = "sha256"))
-  manifest_text <- paste(readLines(file.path(dir, "manifest.json")), collapse = "\n")
+  expect_identical(
+    manifest$analysis_commit,
+    system2("git", c("-C", proj, "rev-parse", "HEAD"), stdout = TRUE)
+  )
+  expect_identical(
+    out$manifest_sha256,
+    digest::digest(file = file.path(dir, "manifest.json"), algo = "sha256")
+  )
+  manifest_text <- paste(
+    readLines(file.path(dir, "manifest.json")),
+    collapse = "\n"
+  )
   expect_false(grepl("manifest.json|approval|tag", manifest_text))
-  expect_true(any(grepl("proposes no acceptances", readLines(file.path(dir, "checklist.md")))))
+  expect_true(any(grepl(
+    "proposes no acceptances",
+    readLines(file.path(dir, "checklist.md"))
+  )))
 
   expect_error(build_copy(proj), class = "dctools_release_exists_error")
 })
@@ -201,7 +316,10 @@ test_that("a required check that did not pass and each item not resolved are wai
   proj <- release_fixture(
     items = list(
       release_item("lab_unit_field"),
-      release_item("data_agreement_amendment", disposition = "accepted_limitation"),
+      release_item(
+        "data_agreement_amendment",
+        disposition = "accepted_limitation"
+      ),
       release_item("keep_transfers", disposition = "resolved")
     ),
     known_test = "expect_equal(1 + 1, 3)"
@@ -211,7 +329,11 @@ test_that("a required check that did not pass and each item not resolved are wai
   ids <- vapply(blockers, `[[`, "", "id")
   expect_setequal(
     ids,
-    c("check:known_answer_checked", "item:lab_unit_field", "item:data_agreement_amendment")
+    c(
+      "check:known_answer_checked",
+      "item:lab_unit_field",
+      "item:data_agreement_amendment"
+    )
   )
   expect_false(any(vapply(blockers, `[[`, logical(1), "nonwaivable")))
   reasons <- stats::setNames(vapply(blockers, `[[`, "", "reason"), ids)
@@ -231,8 +353,14 @@ test_that("a required check that did not pass and each item not resolved are wai
 
 test_that("the checklist blocks on every item that is not resolved", {
   item <- function(id, disposition, source = "open") {
-    list(id = id, title = id, owner = "PI", disposition = disposition,
-         source = source, location = "docs/sap/sap.qmd:1")
+    list(
+      id = id,
+      title = id,
+      owner = "PI",
+      disposition = disposition,
+      source = source,
+      location = "docs/sap/sap.qmd:1"
+    )
   }
   checklist <- .release_checklist(
     receipts = list(),
@@ -266,7 +394,10 @@ test_that("a missing lock is a blocker only when the contract check is required"
   proj <- release_fixture(lock = FALSE)
   build_copy(proj, lock = FALSE)
   expect_identical(blocker_ids(proj), "check:contract_checked")
-  proj2 <- release_fixture(requirements = release_requirements(contract_checked = "optional"), lock = FALSE)
+  proj2 <- release_fixture(
+    requirements = release_requirements(contract_checked = "optional"),
+    lock = FALSE
+  )
   build_copy(proj2, lock = FALSE)
   expect_identical(blocker_ids(proj2), character(0))
 })
@@ -286,11 +417,22 @@ test_that("missing requirements, a missing deliverable and failed input checks a
   })
   build_copy(proj)
   blockers <- bundle_json(proj, "checklist.json")$blockers
-  nonwaivable <- vapply(Filter(function(b) isTRUE(b$nonwaivable), blockers), `[[`, "", "id")
-  expect_true(all(c("requirements:missing", "deliverable:missing", "inputs:unidentified") %in% nonwaivable))
+  nonwaivable <- vapply(
+    Filter(function(b) isTRUE(b$nonwaivable), blockers),
+    `[[`,
+    "",
+    "id"
+  )
+  expect_true(all(
+    c("requirements:missing", "deliverable:missing", "inputs:unidentified") %in%
+      nonwaivable
+  ))
   reasons <- vapply(blockers, `[[`, "", "reason")
   expect_true(any(grepl("check reproduced is not declared", reasons)))
-  expect_true(any(grepl("diagnostics_checked is not_applicable without a reason", reasons)))
+  expect_true(any(grepl(
+    "diagnostics_checked is not_applicable without a reason",
+    reasons
+  )))
   expect_true(any(grepl("output/missing.html does not exist", reasons)))
 })
 
@@ -308,7 +450,10 @@ test_that("a release is built only from a clean tree at the ledgered commit", {
   })
   expect_error(build_copy(proj), class = "dctools_release_origin_error")
   expect_false(dir.exists(file.path(proj, "evidence")))
-  expect_error(build_copy(proj, release_id = "abc123"), class = "dctools_release_id_error")
+  expect_error(
+    build_copy(proj, release_id = "abc123"),
+    class = "dctools_release_id_error"
+  )
 })
 
 # AUD-004: a known-answer directory where a test skipped, or made no
@@ -334,9 +479,16 @@ test_that("a known-answer directory whose tests all skip is not established, wit
 
 test_that("a known-answer test with no expectation, or a skip after one, is not established", {
   skip_if_not_installed("callr")
-  empty <- .known_answer_receipt("tests/approved", known_answer_dir('test_that("estimate", { x <- 0.25 })'))
+  empty <- .known_answer_receipt(
+    "tests/approved",
+    known_answer_dir('test_that("estimate", { x <- 0.25 })')
+  )
   expect_identical(empty$outcome, "not_established")
-  expect_match(empty$reason, "1 of 1 tests without an expectation", fixed = TRUE)
+  expect_match(
+    empty$reason,
+    "1 of 1 tests without an expectation",
+    fixed = TRUE
+  )
   partial <- .known_answer_receipt(
     "tests/approved",
     known_answer_dir(c(
@@ -352,10 +504,15 @@ test_that("known-answer controls: expectations that hold pass with counts, a fai
   skip_if_not_installed("callr")
   ok <- .known_answer_receipt(
     "tests/approved",
-    known_answer_dir('test_that("conversion", { expect_equal(300 / 88.4, 3.393665, tolerance = 1e-6) })')
+    known_answer_dir(
+      'test_that("conversion", { expect_equal(300 / 88.4, 3.393665, tolerance = 1e-6) })'
+    )
   )
   expect_identical(ok$outcome, "pass")
-  expect_identical(ok$reason, "tests/approved: 1 tests, 1 expectations, 0 skipped, 0 without an expectation")
+  expect_identical(
+    ok$reason,
+    "tests/approved: 1 tests, 1 expectations, 0 skipped, 0 without an expectation"
+  )
   bad <- known_answer_dir(c(
     'test_that("conversion", { expect_equal(300 / 1, 300 / 88.4, tolerance = 1e-6) })',
     'test_that("later", { skip("written later") })'
@@ -363,7 +520,10 @@ test_that("known-answer controls: expectations that hold pass with counts, a fai
   failed <- .known_answer_receipt("tests/approved", bad)
   expect_identical(failed$outcome, "fail")
   expect_match(failed$reason, "fail, 1 failed and 0 errored", fixed = TRUE)
-  errored <- .known_answer_receipt("tests/approved", known_answer_dir('test_that("x", { stop("boom") })'))
+  errored <- .known_answer_receipt(
+    "tests/approved",
+    known_answer_dir('test_that("x", { stop("boom") })')
+  )
   expect_identical(errored$outcome, "fail")
   expect_match(errored$reason, "0 failed and 1 errored", fixed = TRUE)
 })
@@ -389,8 +549,14 @@ test_that("render_checked is retired: requirements that declare it are invalid",
   yaml::write_yaml(reqs, file.path(repo, "contracts", "requirements.yml"))
   res <- .read_requirements("contracts/requirements.yml", repo)
   expect_identical(res$problems, "unknown checks: render_checked")
-  yaml::write_yaml(release_requirements(), file.path(repo, "contracts", "requirements.yml"))
-  expect_identical(.read_requirements("contracts/requirements.yml", repo)$problems, character(0))
+  yaml::write_yaml(
+    release_requirements(),
+    file.path(repo, "contracts", "requirements.yml")
+  )
+  expect_identical(
+    .read_requirements("contracts/requirements.yml", repo)$problems,
+    character(0)
+  )
 })
 # Decided settings, release side (design 3.7, 3.8, 4.1) ------------------------------
 
@@ -422,11 +588,16 @@ test_that("a proposed chunk and an open chunk at release are unresolved items", 
   skip_ledger_fixture()
   skip_if_not_installed("yaml")
   local_engine()
-  proj <- release_fixture(items = list(proposed_chunk, release_item("pi_question")))
+  proj <- release_fixture(
+    items = list(proposed_chunk, release_item("pi_question"))
+  )
   build_copy(proj)
   checklist <- bundle_json(proj, "checklist.json")
   items <- checklist$unresolved_items
-  expect_identical(vapply(items, `[[`, "", "id"), c("primary_estimand", "pi_question"))
+  expect_identical(
+    vapply(items, `[[`, "", "id"),
+    c("primary_estimand", "pi_question")
+  )
   expect_identical(
     items[[1]][c("source", "owner", "disposition", "location")],
     list(
@@ -436,7 +607,10 @@ test_that("a proposed chunk and an open chunk at release are unresolved items", 
       location = "docs/sap/sap.qmd:3"
     )
   )
-  expect_setequal(blocker_ids(proj), c("item:primary_estimand", "item:pi_question"))
+  expect_setequal(
+    blocker_ids(proj),
+    c("item:primary_estimand", "item:pi_question")
+  )
   md <- readLines(file.path(
     proj,
     "evidence",
@@ -472,7 +646,8 @@ test_that("no plan-v* tag is a waivable blocker", {
     "checklist.md"
   ))
   expect_true(
-    "No plan-v* baseline: no plan-v* tag is an ancestor of A, so there is nothing to compare." %in% md
+    "No plan-v* baseline: no plan-v* tag is an ancestor of A, so there is nothing to compare." %in%
+      md
   )
 })
 
@@ -502,34 +677,46 @@ test_that("the lock's coverage items are waivable blockers", {
 })
 
 test_that("config values and citations to nothing in the lock are waivable blockers", {
-  lock <- list(entries = list(
-    list(
-      decision_id = "cohort_inclusion",
-      target = "cohort",
-      role = "args",
-      call_status = "supported",
-      arguments = list(
-        list(name = "min_age", expression = "18", status = "literal", value = 18),
-        list(
-          name = "window_days",
-          expression = "config$window$days",
-          status = "unresolved",
-          reason = "config",
-          config_key = "window.days",
-          value = 28L
-        ),
-        list(name = "cut", expression = "egfr_cutoff", status = "unresolved", reason = "global")
+  lock <- list(
+    entries = list(
+      list(
+        decision_id = "cohort_inclusion",
+        target = "cohort",
+        role = "args",
+        call_status = "supported",
+        arguments = list(
+          list(
+            name = "min_age",
+            expression = "18",
+            status = "literal",
+            value = 18
+          ),
+          list(
+            name = "window_days",
+            expression = "config$window$days",
+            status = "unresolved",
+            reason = "config",
+            config_key = "window.days",
+            value = 28L
+          ),
+          list(
+            name = "cut",
+            expression = "egfr_cutoff",
+            status = "unresolved",
+            reason = "global"
+          )
+        )
+      ),
+      list(
+        decision_id = "no_such_label",
+        target = "ckd",
+        role = "description",
+        call_status = "unlinked",
+        reason = "the target's description cites it; the label matches no decision chunk",
+        arguments = list()
       )
-    ),
-    list(
-      decision_id = "no_such_label",
-      target = "ckd",
-      role = "description",
-      call_status = "unlinked",
-      reason = "the target's description cites it; the label matches no decision chunk",
-      arguments = list()
     )
-  ))
+  )
   blockers <- .lock_coverage_blockers(lock)
   expect_identical(
     vapply(blockers, `[[`, "", "id"),
@@ -693,13 +880,24 @@ test_that("each deliverable gets a read-it line, and one that is not a run recor
   proj <- release_fixture(requirements = reqs)
   out <- build_copy(proj)
   blockers <- bundle_json(proj, "checklist.json")$blockers
-  expect_identical(vapply(blockers, `[[`, "", "id"), "deliverable:unrecorded:output/flow.html")
+  expect_identical(
+    vapply(blockers, `[[`, "", "id"),
+    "deliverable:unrecorded:output/flow.html"
+  )
   expect_false(blockers[[1]]$nonwaivable)
-  expect_match(blockers[[1]]$reason, "not among the run ledger's records", fixed = TRUE)
+  expect_match(
+    blockers[[1]]$reason,
+    "not among the run ledger's records",
+    fixed = TRUE
+  )
   md <- readLines(file.path(proj, out$dir, "checklist.md"))
   info <- md[seq(which(md == "## Information (not a gate)"), length(md))]
-  expect_true("- ./output/record.html: numbers not checked by tooling; read it." %in% info)
-  expect_true("- output/flow.html: numbers not checked by tooling; read it." %in% info)
+  expect_true(
+    "- ./output/record.html: numbers not checked by tooling; read it." %in% info
+  )
+  expect_true(
+    "- output/flow.html: numbers not checked by tooling; read it." %in% info
+  )
   expect_identical(
     unlist(bundle_json(proj, "checklist.json")$information$deliverables),
     c("./output/record.html", "output/flow.html")
@@ -708,35 +906,60 @@ test_that("each deliverable gets a read-it line, and one that is not a run recor
   linked <- Filter(function(r) r$check == "document_linked", receipts)[[1]]
   expect_identical(
     linked[c("outcome", "reason")],
-    list(outcome = "not_established", reason = "no report target check in this dctools version: read each deliverable")
+    list(
+      outcome = "not_established",
+      reason = "no report target check in this dctools version: read each deliverable"
+    )
   )
   checks <- bundle_json(proj, "checklist.json")$checks
-  expect_identical(Filter(function(c) c$check == "document_linked", checks)[[1]]$requirement, "optional")
+  expect_identical(
+    Filter(function(c) c$check == "document_linked", checks)[[1]]$requirement,
+    "optional"
+  )
 })
 
 test_that("an undeclared document_linked check is optional; a required one that is not established blocks", {
   skip_if_not_installed("yaml")
   repo <- withr::local_tempdir()
   dir.create(file.path(repo, "contracts"))
-  write_reqs <- function(r) yaml::write_yaml(r, file.path(repo, "contracts", "requirements.yml"))
+  write_reqs <- function(r) {
+    yaml::write_yaml(r, file.path(repo, "contracts", "requirements.yml"))
+  }
   write_reqs(release_requirements())
   r <- .read_requirements("contracts/requirements.yml", repo)
   expect_identical(r$problems, character(0))
   expect_identical(r$data$checks$document_linked, "optional")
-  write_reqs(release_requirements(document_linked = "required", render_checked = "optional"))
+  write_reqs(release_requirements(
+    document_linked = "required",
+    render_checked = "optional"
+  ))
   r <- .read_requirements("contracts/requirements.yml", repo)
   expect_identical(r$problems, "unknown checks: render_checked")
   expect_identical(r$data$checks$document_linked, "required")
   checklist <- .release_checklist(
-    receipts = list(.receipt("document_linked", "not_established", "read each deliverable")),
-    requirements = list(data = list(checks = list(document_linked = "required")), problems = character(0)),
-    unresolved = list(items = list(), documents = character(0), problems = character(0)),
+    receipts = list(.receipt(
+      "document_linked",
+      "not_established",
+      "read each deliverable"
+    )),
+    requirements = list(
+      data = list(checks = list(document_linked = "required")),
+      problems = character(0)
+    ),
+    unresolved = list(
+      items = list(),
+      documents = character(0),
+      problems = character(0)
+    ),
     audit = data.frame(check = character(0), status = character(0)),
     deliverables_missing = character(0),
     repo = repo,
     plan_tag = "plan-v1"
   )
-  expect_identical(vapply(checklist$blockers, `[[`, "", "id"), "check:document_linked")
+  expect_identical(
+    vapply(checklist$blockers, `[[`, "", "id"),
+    "check:document_linked"
+  )
 })
 
 # AUD-032: test_dir() does not recurse, so a test file in a subdirectory of a
@@ -759,5 +982,8 @@ test_that("a known-answer test file in a subdirectory fails the receipt", {
   repo2 <- known_answer_dir('test_that("adds", expect_equal(1 + 1, 2))')
   dir.create(file.path(repo2, "tests", "approved", "fixtures"))
   writeLines("x", file.path(repo2, "tests", "approved", "fixtures", "data.csv"))
-  expect_identical(.known_answer_receipt("tests/approved", repo2)$outcome, "pass")
+  expect_identical(
+    .known_answer_receipt("tests/approved", repo2)$outcome,
+    "pass"
+  )
 })

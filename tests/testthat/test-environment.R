@@ -1,7 +1,10 @@
 test_that("capture_environment records both tiers, without machine or user names", {
   env <- capture_environment(c("stats", "jsonlite", "stats"))
   comp <- env$computational
-  expect_identical(comp$r_version, paste(R.version$major, R.version$minor, sep = "."))
+  expect_identical(
+    comp$r_version,
+    paste(R.version$major, R.version$minor, sep = ".")
+  )
   expect_identical(comp$collate, Sys.getlocale("LC_COLLATE"))
   expect_identical(as.character(comp$rng_kind), RNGkind())
   expect_named(comp$threads, .thread_vars)
@@ -13,7 +16,9 @@ test_that("capture_environment records both tiers, without machine or user names
     comp$packages[[1]]$version,
     as.character(utils::packageVersion("jsonlite"))
   )
-  expect_true(all(c("os", "locale", "library_paths", "installed") %in% names(env$full)))
+  expect_true(all(
+    c("os", "locale", "library_paths", "installed") %in% names(env$full)
+  ))
   expect_named(env$full$os, c("sysname", "release", "version", "machine"))
   info <- Sys.info()
   flat <- unlist(env$full$os)

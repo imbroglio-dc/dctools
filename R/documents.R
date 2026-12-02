@@ -96,7 +96,10 @@
   header_label <- regmatches(header, regexpr("^[A-Za-z0-9_.-]+", header))
   # When the options are not valid YAML, the label line is still read, so
   # the chunk can be named in the error.
-  label_line <- regmatches(opt_text, regexpr("^label:\\s*[\"']?[A-Za-z0-9_.-]+", opt_text))
+  label_line <- regmatches(
+    opt_text,
+    regexpr("^label:\\s*[\"']?[A-Za-z0-9_.-]+", opt_text)
+  )
   label <- if (is.character(options$label) && length(options$label) == 1L) {
     options$label
   } else if (!is.null(option_error) && length(label_line)) {
@@ -919,7 +922,12 @@ decision_summary <- function(documents, repo = ".") {
         if (is.na(.option_or_na(chunk$options, "authority"))) {
           problems <- c(
             problems,
-            paste0(where, ": a ", chunk$kind, " not yet decided needs authority")
+            paste0(
+              where,
+              ": a ",
+              chunk$kind,
+              " not yet decided needs authority"
+            )
           )
           next
         }

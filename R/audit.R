@@ -216,7 +216,8 @@
       this_run <- identical(origin, .as_chr(ledger$run$run_id))
       same <- c(
         same,
-        built = identical(isTRUE(t$built), completed) && identical(this_run, completed)
+        built = identical(isTRUE(t$built), completed) &&
+          identical(this_run, completed)
       )
     }
     .item(
@@ -635,7 +636,10 @@
       list(
         .item(
           "renv.lock unchanged since the run",
-          identical(.sha256_file(lock_path), .as_chr(ledger$code$renv_lock_sha256)),
+          identical(
+            .sha256_file(lock_path),
+            .as_chr(ledger$code$renv_lock_sha256)
+          ),
           "renv.lock differs from the one the run recorded"
         ),
         .item(

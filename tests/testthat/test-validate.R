@@ -18,7 +18,11 @@ test_that("check_unique_id is silent for a unique key", {
 })
 
 test_that("flag_out_of_range finds out-of-range values and ignores NA", {
-  res <- suppressWarnings(flag_out_of_range(c(5, 200, NA, -1), lo = 0, hi = 100))
+  res <- suppressWarnings(flag_out_of_range(
+    c(5, 200, NA, -1),
+    lo = 0,
+    hi = 100
+  ))
   expect_equal(res$index, c(2L, 4L))
   expect_equal(res$value, c(200, -1))
 })

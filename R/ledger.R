@@ -336,7 +336,9 @@
   files <- meta[!is.na(meta$format) & meta$format == "file", , drop = FALSE]
   is_input <- vapply(
     files$name,
-    function(nm) !any(network$edges$from[network$edges$to == nm] %in% target_names),
+    function(nm) {
+      !any(network$edges$from[network$edges$to == nm] %in% target_names)
+    },
     logical(1)
   )
   unique(unlist(files$path[is_input]))
@@ -355,7 +357,11 @@
       path = p,
       declared = p %in% declared,
       undeclared_index = NA_integer_,
-      sha256_before = if (length(hit)) .as_chr(hit[[1]]$sha256) else NA_character_,
+      sha256_before = if (length(hit)) {
+        .as_chr(hit[[1]]$sha256)
+      } else {
+        NA_character_
+      },
       sha256_after = .sha256_file(p)
     )
     if (!entry$declared) {
@@ -618,9 +624,12 @@ write_run_ledger <- function(
   if (length(input_dirs) && !is.null(inputs_before)) {
     seen <- vapply(inputs_before, function(b) .as_chr(b$path), "")
     late <- setdiff(.files_under(input_dirs), seen)
-    inputs_before <- c(inputs_before, lapply(late, function(p) {
-      list(path = p, sha256 = NA_character_)
-    }))
+    inputs_before <- c(
+      inputs_before,
+      lapply(late, function(p) {
+        list(path = p, sha256 = NA_character_)
+      })
+    )
   }
   targets_block <- .add_origins(
     .targets_block(

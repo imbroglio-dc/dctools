@@ -167,8 +167,14 @@ test_that("stamp_record reads the run kind from DCTOOLS_RUN_KIND", {
     )
     capture.output(stamp_record("evidence", store = store, repo = repo))[1]
   }
-  expect_match(banner_with("development"), "Development run 20260101-000000\\.$")
-  expect_match(banner_with("release_candidate"), "^\\*\\*Release candidate\\.\\*\\*")
+  expect_match(
+    banner_with("development"),
+    "Development run 20260101-000000\\.$"
+  )
+  expect_match(
+    banner_with("release_candidate"),
+    "^\\*\\*Release candidate\\.\\*\\*"
+  )
   expect_match(banner_with(NA), "Rendered outside the pipeline runner\\.$")
 })
 

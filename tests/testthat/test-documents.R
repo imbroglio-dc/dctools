@@ -474,7 +474,10 @@ test_that("an open chunk holding several items is a problem", {
     "(questions): one open item per chunk; split it into chunks with their own labels",
     fixed = TRUE
   )
-  err <- expect_error(read_open_items(doc), class = "dctools_decision_body_error")
+  err <- expect_error(
+    read_open_items(doc),
+    class = "dctools_decision_body_error"
+  )
   expect_match(conditionMessage(err), "one open item per chunk", fixed = TRUE)
 })
 
@@ -503,7 +506,11 @@ test_that("an unreadable open item is reported, not dropped", {
     fixed = TRUE
   )
   empty <- chunk_doc(c("label: q", "kind: open"), "q <- list()")
-  expect_match(.open_items(empty, ".")$problems, "question is required", fixed = TRUE)
+  expect_match(
+    .open_items(empty, ".")$problems,
+    "question is required",
+    fixed = TRUE
+  )
 })
 
 # decision_links() ---------------------------------------------------------------------

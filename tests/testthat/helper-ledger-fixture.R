@@ -88,7 +88,11 @@ fixture_links <- function() {
   withr::local_envvar(DCTOOLS_TEST_SRC = dctools_src())
   before <- withr::with_dir(
     proj,
-    .inputs_before("_targets.R", documents = "decisions.yml", input_dirs = "data/raw")
+    .inputs_before(
+      "_targets.R",
+      documents = "decisions.yml",
+      input_dirs = "data/raw"
+    )
   )
   res <- run_rscript(
     proj,
@@ -125,12 +129,19 @@ fixture_links <- function() {
 }
 
 # An renv.lock matching this R and the installed jsonlite, so C11 passes.
-write_fixture_lock <- function(proj, version = as.character(utils::packageVersion("jsonlite"))) {
+write_fixture_lock <- function(
+  proj,
+  version = as.character(utils::packageVersion("jsonlite"))
+) {
   jsonlite::write_json(
     list(
       R = list(Version = paste(R.version$major, R.version$minor, sep = ".")),
       Packages = list(
-        jsonlite = list(Package = "jsonlite", Version = version, Source = "Repository")
+        jsonlite = list(
+          Package = "jsonlite",
+          Version = version,
+          Source = "Repository"
+        )
       )
     ),
     file.path(proj, "renv.lock"),

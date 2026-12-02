@@ -40,7 +40,9 @@ feasible_values_of_small_counts <- function(
 ) {
   dom <- adversary_domains(report, decision, cap)
   unknown <- names(dom)
-  relations <- lapply(report$relations, function(relation) relation$coefficients)
+  relations <- lapply(report$relations, function(relation) {
+    relation$coefficients
+  })
   value_of <- function(id, values) {
     if (id %in% unknown) values[[id]] else report$counts[[id]]
   }
@@ -56,7 +58,11 @@ feasible_values_of_small_counts <- function(
           next
         }
         known <- setdiff(ids, open)
-        total <- sum(vapply(known, function(id) coef[[id]] * value_of(id, values), 0))
+        total <- sum(vapply(
+          known,
+          function(id) coef[[id]] * value_of(id, values),
+          0
+        ))
         if (!length(open)) {
           if (total != 0) {
             return(NULL)

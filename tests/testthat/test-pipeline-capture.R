@@ -67,7 +67,10 @@ test_that("an error writes rds, txt and a PHI-free status sidecar, then re-raise
   expect_identical(s$counts, list(n_rows = 3L))
   expect_identical(s$context, "plate")
   expect_identical(s$n_warnings, 0L)
-  status_txt <- paste(readLines(file.path(d, "prep.status.json")), collapse = "")
+  status_txt <- paste(
+    readLines(file.path(d, "prep.status.json")),
+    collapse = ""
+  )
   expect_false(grepl("EARLY-1|99", status_txt))
   # Positive control: the detail kept out of the sidecar is in the bundle.
   txt <- paste(readLines(file.path(d, "prep.txt")), collapse = "\n")
@@ -120,7 +123,13 @@ test_that("sidecar fields failing their patterns are dropped", {
     abort_safe(
       "m",
       code = "C1",
-      counts = list(ok = 2L, `bad name` = 3L, txt = "EARLY-1", na = NA, two = 1:2),
+      counts = list(
+        ok = 2L,
+        `bad name` = 3L,
+        txt = "EARLY-1",
+        na = NA,
+        two = 1:2
+      ),
       context = "has space EARLY-1"
     ),
     "t",
@@ -232,7 +241,12 @@ test_that("read_debug_status returns the sanitized sidecar, or NULL when absent"
   expect_identical(s$status, "error")
   # A tampered sidecar is re-sanitized on read.
   jsonlite::write_json(
-    list(target = "p", status = "error", code = "EARLY 1", counts = list(`a b` = 1)),
+    list(
+      target = "p",
+      status = "error",
+      code = "EARLY 1",
+      counts = list(`a b` = 1)
+    ),
     file.path(d, "p.status.json"),
     auto_unbox = TRUE
   )

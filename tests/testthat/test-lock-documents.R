@@ -213,7 +213,10 @@ test_that("schema 2 resolves decision chunks and derives links and coverage", {
   expect_identical(applies$arguments[[3]]$resolved_by, "creatinine_units")
 
   # Nested settings.
-  grid <- arg_named(entries_of(lock, "sensitivity_grid", "sensitivity_grid_args")[[1]], "grid")
+  grid <- arg_named(
+    entries_of(lock, "sensitivity_grid", "sensitivity_grid_args")[[1]],
+    "grid"
+  )
   expect_identical(
     grid$value,
     list(list(alpha = 0.05, trim = 0.01), list(alpha = 0.1, trim = 0.05))
@@ -410,9 +413,14 @@ test_that("a rule that does not exist, and a description cite, are coverage item
 })
 
 test_that("a decision: citation is parsed to the end of the line or sentence", {
-  expect_identical(.cited_labels("decision: creatinine_units"), "creatinine_units")
   expect_identical(
-    .cited_labels("Clean labs. Decision: creatinine_units, one_row_per_patient. More prose"),
+    .cited_labels("decision: creatinine_units"),
+    "creatinine_units"
+  )
+  expect_identical(
+    .cited_labels(
+      "Clean labs. Decision: creatinine_units, one_row_per_patient. More prose"
+    ),
     c("creatinine_units", "one_row_per_patient")
   )
   expect_identical(
@@ -439,7 +447,11 @@ test_that("a decision: citation is parsed to the end of the line or sentence", {
   }
 })
 
-description_lock <- function(ckd_description, links = NULL, env = parent.frame()) {
+description_lock <- function(
+  ckd_description,
+  links = NULL,
+  env = parent.frame()
+) {
   proj <- doc_lock_fixture(env)
   writeLines(
     doc_lock_script(ckd_description = ckd_description),
@@ -612,7 +624,10 @@ test_that("dynamic branching over a nested settings grid stays visible to the lo
   lock <- computation_lock(script = "_targets.R", repo = proj)
   applies <- entries_of(lock, "sensitivity_grid", "grid_fits")[[1]]
   expect_identical(applies$role, "applies")
-  expect_identical(arg_named(applies, "settings")$resolved_by, "sensitivity_grid")
+  expect_identical(
+    arg_named(applies, "settings")$resolved_by,
+    "sensitivity_grid"
+  )
   expect_length(entries_of(lock, "sensitivity_grid", role = "coverage"), 0L)
 
   sap <- file.path(proj, "docs", "sap", "sap.qmd")
@@ -623,7 +638,11 @@ test_that("dynamic branching over a nested settings grid stays visible to the lo
       "list(alpha = 0.06, trim = 0.01)"
     )
   })
-  expect_match(msg, "sensitivity_grid / sensitivity_grid_args / grid: changed:", fixed = TRUE)
+  expect_match(
+    msg,
+    "sensitivity_grid / sensitivity_grid_args / grid: changed:",
+    fixed = TRUE
+  )
   expect_match(msg, "\"alpha\":0.05", fixed = TRUE)
   expect_match(msg, "\"alpha\":0.06", fixed = TRUE)
 })

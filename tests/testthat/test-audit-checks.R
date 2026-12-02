@@ -1,4 +1,3 @@
-
 test_that("the untouched fixture passes all eleven checks", {
   skip_ledger_fixture()
   local_engine()

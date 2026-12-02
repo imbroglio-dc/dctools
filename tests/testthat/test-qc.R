@@ -54,8 +54,12 @@ test_that("check_types flags numeric-as-text and binary-as-numeric", {
     stringsAsFactors = FALSE
   )
   res <- check_types(df)
-  expect_true(any(res$column == "num_txt" & res$issue == "numeric stored as text"))
-  expect_true(any(res$column == "flag" & res$issue == "binary stored as numeric"))
+  expect_true(any(
+    res$column == "num_txt" & res$issue == "numeric stored as text"
+  ))
+  expect_true(any(
+    res$column == "flag" & res$issue == "binary stored as numeric"
+  ))
 })
 
 test_that("check_constant_cols finds constant and all-NA columns", {
@@ -77,12 +81,23 @@ test_that("check_collinearity returns highly correlated pairs, sorted", {
 })
 
 test_that("describe_cohort bundles overview and screens", {
-  df <- data.frame(a = c(1, 1, NA), b = c("x", "y", "z"), stringsAsFactors = FALSE)
+  df <- data.frame(
+    a = c(1, 1, NA),
+    b = c("x", "y", "z"),
+    stringsAsFactors = FALSE
+  )
   d <- describe_cohort(df)
   expect_named(
     d,
-    c("dims", "overview", "colname_issues", "type_issues",
-      "constant_cols", "missing_sentinels", "collinearity")
+    c(
+      "dims",
+      "overview",
+      "colname_issues",
+      "type_issues",
+      "constant_cols",
+      "missing_sentinels",
+      "collinearity"
+    )
   )
   expect_equal(unname(d$dims[["rows"]]), 3L)
   expect_equal(nrow(d$overview), 2L)

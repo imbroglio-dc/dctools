@@ -137,8 +137,13 @@
     return(NULL)
   }
   built <- vapply(targets, function(t) isTRUE(t$built), logical(1))
-  reused <- vapply(targets, function(t) identical(.as_chr(t$status), "skipped"), logical(1))
-  unknown <- reused & vapply(targets, function(t) .is_missing(t$origin_run_id), logical(1))
+  reused <- vapply(
+    targets,
+    function(t) identical(.as_chr(t$status), "skipped"),
+    logical(1)
+  )
+  unknown <- reused &
+    vapply(targets, function(t) .is_missing(t$origin_run_id), logical(1))
   sprintf(
     "- Targets: %d built this run, %d reused (%d of unknown origin)",
     sum(built),

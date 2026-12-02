@@ -594,7 +594,11 @@ read_debug_status <- function(debug_dir, target_name) {
   branch_lines <- character(0)
   if (!is.null(allowlist)) {
     is_branch <- progress$name %in% names(parents)
-    branch_lines <- .branch_lines(progress[ok, , drop = FALSE], parents, mask_below)
+    branch_lines <- .branch_lines(
+      progress[ok, , drop = FALSE],
+      parents,
+      mask_below
+    )
     listed <- ok & !is_branch & progress$name %in% allowlist
     withheld <- withheld + sum(ok & !is_branch & !listed) + sum(!ok)
     ok <- listed
@@ -1009,7 +1013,11 @@ run_targets_safe <- function(
   Sys.setenv(
     DCTOOLS_RUN_ID = run_id,
     DCTOOLS_DEBUG_DIR = normalizePath(debug_dir),
-    DCTOOLS_RUN_KIND = if (is.null(ledger)) "development" else "release_candidate"
+    DCTOOLS_RUN_KIND = if (is.null(ledger)) {
+      "development"
+    } else {
+      "release_candidate"
+    }
   )
 
   withCallingHandlers(
@@ -1053,7 +1061,10 @@ run_targets_safe <- function(
             manifest = manifest
           ),
           error = function(e) {
-            log_line("input hashing before the run failed: ", conditionMessage(e))
+            log_line(
+              "input hashing before the run failed: ",
+              conditionMessage(e)
+            )
             NULL
           }
         )
