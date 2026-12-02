@@ -915,7 +915,7 @@ decision_summary <- function(documents, repo = ".") {
   }
   for (chunk in index) {
     where <- sprintf("%s:%d (%s)", chunk$document, chunk$line, chunk$label)
-    if (chunk$kind %in% c("decision", "check")) {
+    if (chunk$kind %in% c("decision", "check", "counts")) {
       status <- .option_or_na(chunk$options, "status")
       if (!identical(status, "decided")) {
         # Every open question has an owner: who decides it.
@@ -926,7 +926,7 @@ decision_summary <- function(documents, repo = ".") {
               where,
               ": a ",
               chunk$kind,
-              " not yet decided needs authority"
+              " chunk not yet decided needs authority"
             )
           )
           next
@@ -1031,7 +1031,7 @@ decision_summary <- function(documents, repo = ".") {
 #' The unresolved-item inventory, read from the decision documents (it
 #' replaces `records/unresolved.yml`):
 #'
-#' * every decision or check chunk whose `status` is not `decided` is one
+#' * every decision, check or counts chunk whose `status` is not `decided` is one
 #'   item, with id the chunk label, owner its `authority` and disposition
 #'   `unresolved`; such a chunk without `authority` is a problem;
 #' * every `kind: open` chunk is one item, with id the chunk label: its body

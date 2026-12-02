@@ -25,7 +25,7 @@ replaces \code{records/unresolved.yml}):
 }
 \details{
 \itemize{
-\item every decision or check chunk whose \code{status} is not \code{decided} is one
+\item every decision, check or counts chunk whose \code{status} is not \code{decided} is one
 item, with id the chunk label, owner its \code{authority} and disposition
 \code{unresolved}; such a chunk without \code{authority} is a problem;
 \item every \code{kind: open} chunk is one item, with id the chunk label: its body
