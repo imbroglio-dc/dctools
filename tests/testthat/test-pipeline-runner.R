@@ -285,6 +285,7 @@ run_shim <- function(proj, args = character(0), fail = FALSE) {
     env = c(
       "current",
       DCTOOLS_TEST_SRC = dctools_src(),
+      DCTOOLS_TEST_LIB = dctools_test_lib(),
       TOY_FAIL = if (fail) "1" else "0",
       R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep)
     )
