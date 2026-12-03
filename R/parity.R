@@ -5,10 +5,30 @@
 # same data. Its output (printed or raised) carries only column names and
 # counts masked below `threshold`, never values or keys.
 
+# Also a dctools_safe_error, so that under capture_target_debug() the runner
+# prints its code and its counts (masked there by mask_below).
 .parity_error <- function(message, class, counts = list()) {
+  code <- if (identical(class, "dctools_parity_mismatch")) {
+    "parity_mismatch"
+  } else {
+    "parity_input"
+  }
   stop(structure(
-    class = c(class, "dctools_parity_error", "error", "condition"),
-    list(message = message, call = NULL, counts = counts)
+    class = c(
+      class,
+      "dctools_parity_error",
+      "dctools_safe_error",
+      "error",
+      "condition"
+    ),
+    list(
+      message = message,
+      call = NULL,
+      code = code,
+      counts = lapply(counts, as.integer),
+      context = NULL,
+      debug = NULL
+    )
   ))
 }
 
@@ -101,12 +121,14 @@
 #'   end of a chunk prints one line saying the two agree, with the row count
 #'   masked.
 #' @section Errors: a disagreement is an error of class
-#'   `dctools_parity_mismatch` (and `dctools_parity_error`) whose message
-#'   lists each kind of difference with its masked count, and whose `counts`
-#'   field holds the same masked counts as strings. Bad arguments, and keys
-#'   that are missing or repeated, are errors of class
-#'   `dctools_parity_input_error`.
-#' @seealso [apply_rule()], [decision_args()].
+#'   `dctools_parity_mismatch` whose message lists each kind of difference
+#'   with its masked count. Bad arguments, and keys that are missing or
+#'   repeated, are errors of class `dctools_parity_input_error`. Both are also
+#'   `dctools_parity_error` and `dctools_safe_error` (see [abort_safe()]):
+#'   `code` is `"parity_mismatch"` or `"parity_input"` and `counts` holds the
+#'   unmasked integer counts, which [run_targets_safe()] prints masked by its
+#'   `mask_below`, so a parity target fails with a readable, safe status.
+#' @seealso [apply_rule()], [decision_args()], [read_workbook_result()].
 #' @examples
 #' creatinine_units <- function(d, divisor) {
 #'   d$creat <- d$creat / divisor
@@ -266,7 +288,7 @@ check_parity <- function(
           mask(n_dup)
         ),
         "dctools_parity_input_error",
-        counts = list(missing_key = mask(n_na), repeated_key = mask(n_dup))
+        counts = list(missing_key = n_na, repeated_key = n_dup)
       )
     }
   }
@@ -275,14 +297,14 @@ check_parity <- function(
   n_only_wb <- sum(!key_wb %in% key_rule)
   n_only_rule <- sum(!key_rule %in% key_wb)
   if (n_only_wb) {
-    counts$rows_only_in_workbook <- mask(n_only_wb)
+    counts$rows_only_in_workbook <- n_only_wb
     problems <- c(
       problems,
       paste0("rows only in the workbook: ", mask(n_only_wb))
     )
   }
   if (n_only_rule) {
-    counts$rows_only_in_rule <- mask(n_only_rule)
+    counts$rows_only_in_rule <- n_only_rule
     problems <- c(
       problems,
       paste0("rows only in the rule: ", mask(n_only_rule))
@@ -307,7 +329,7 @@ check_parity <- function(
     }
   }
   if (any(any_diff)) {
-    counts$rows_with_differing_values <- mask(sum(any_diff))
+    counts$rows_with_differing_values <- sum(any_diff)
     problems <- c(
       problems,
       paste0(

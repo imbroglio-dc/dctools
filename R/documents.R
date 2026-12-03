@@ -38,11 +38,18 @@
 .parse_chunks <- function(path) {
   lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
   chunks <- list()
+  section <- NA_character_
+  anchor <- NA_character_
   i <- 1L
   n <- length(lines)
   while (i <= n) {
     m <- regmatches(lines[i], regexec("^\\s*(`{3,})\\s*(.*)$", lines[i]))[[1]]
     if (!length(m)) {
+      h <- .parse_heading(lines[i])
+      if (!is.null(h)) {
+        section <- h$section
+        anchor <- h$anchor
+      }
       i <- i + 1L
       next
     }
@@ -54,11 +61,45 @@
       j <- j + 1L
     }
     if (grepl("^\\{r[ ,}]", info)) {
-      chunks <- c(chunks, list(.chunk_record(info, lines, i, j, n)))
+      chunk <- .chunk_record(info, lines, i, j, n)
+      chunk$section <- section
+      chunk$anchor <- anchor
+      chunks <- c(chunks, list(chunk))
     }
     i <- j + 1L
   }
   chunks
+}
+
+# An ATX heading's text and anchor: the explicit `{#id}` if it has one,
+# otherwise the identifier Pandoc derives (lowercase; characters other than
+# letters, digits, `_`, `-` and `.` dropped; spaces to hyphens; everything
+# before the first letter dropped; "section" if nothing is left).
+.parse_heading <- function(line) {
+  m <- regmatches(
+    line,
+    regexec("^#{1,6}\\s+(.*?)\\s*#*\\s*$", line, perl = TRUE)
+  )[[1]]
+  if (!length(m)) {
+    return(NULL)
+  }
+  text <- m[2]
+  attrs <- regmatches(text, regexec("\\s*\\{([^}]*)\\}\\s*$", text))[[1]]
+  id <- NA_character_
+  if (length(attrs)) {
+    text <- sub("\\s*\\{[^}]*\\}\\s*$", "", text)
+    explicit <- regmatches(attrs[2], regexec("#([A-Za-z0-9_:.-]+)", attrs[2]))[[
+      1
+    ]]
+    if (length(explicit)) id <- explicit[2]
+  }
+  if (is.na(id)) {
+    id <- gsub("[^a-z0-9_. -]", "", tolower(text))
+    id <- gsub("\\s+", "-", trimws(id))
+    id <- sub("^[^a-z]+", "", id)
+    if (!nzchar(id)) id <- "section"
+  }
+  list(section = text, anchor = id)
 }
 
 .chunk_record <- function(info, lines, start, end, n) {
@@ -828,7 +869,12 @@ decision_links <- function(
 #'   `status`, `decided_by`, `decided_on`, `authority`, `rule`, `settings`
 #'   (the settings as written, or the reason the chunk cannot be read) and
 #'   `problem` (`NA` when `decision_args()` would accept the chunk), and
-#'   integer `line`.
+#'   integer `line`, plus `section` (the text of the nearest heading above the
+#'   chunk) and `anchor` (that heading's `{#id}`, or else the identifier
+#'   Pandoc derives from its text; `NA` with no heading above), so a summary
+#'   table can link each row to its section as `[section](#anchor)`. A
+#'   derived identifier does not know Pandoc's `-1`, `-2` suffixes for
+#'   repeated headings; give such a heading an explicit `{#id}`.
 #' @examples
 #' doc <- tempfile(fileext = ".qmd")
 #' writeLines(c(
@@ -857,6 +903,8 @@ decision_summary <- function(documents, repo = ".") {
       line = as.integer(chunk$line),
       key = chunk$label,
       kind = chunk$kind,
+      section = chunk$section,
+      anchor = chunk$anchor,
       status = .option_or_na(chunk$options, "status"),
       decided_by = .option_or_na(chunk$options, "decided-by"),
       decided_on = .option_or_na(chunk$options, "decided-on"),
@@ -878,6 +926,8 @@ decision_summary <- function(documents, repo = ".") {
       line = integer(0),
       key = character(0),
       kind = character(0),
+      section = character(0),
+      anchor = character(0),
       status = character(0),
       decided_by = character(0),
       decided_on = character(0),

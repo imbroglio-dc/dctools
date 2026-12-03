@@ -60,11 +60,13 @@ recovered by subtraction.
 }
 \section{Errors}{
  a disagreement is an error of class
-\code{dctools_parity_mismatch} (and \code{dctools_parity_error}) whose message
-lists each kind of difference with its masked count, and whose \code{counts}
-field holds the same masked counts as strings. Bad arguments, and keys
-that are missing or repeated, are errors of class
-\code{dctools_parity_input_error}.
+\code{dctools_parity_mismatch} whose message lists each kind of difference
+with its masked count. Bad arguments, and keys that are missing or
+repeated, are errors of class \code{dctools_parity_input_error}. Both are also
+\code{dctools_parity_error} and \code{dctools_safe_error} (see \code{\link[=abort_safe]{abort_safe()}}):
+\code{code} is \code{"parity_mismatch"} or \code{"parity_input"} and \code{counts} holds the
+unmasked integer counts, which \code{\link[=run_targets_safe]{run_targets_safe()}} prints masked by its
+\code{mask_below}, so a parity target fails with a readable, safe status.
 }
 
 \examples{
@@ -82,5 +84,5 @@ check_parity(
 )
 }
 \seealso{
-\code{\link[=apply_rule]{apply_rule()}}, \code{\link[=decision_args]{decision_args()}}.
+\code{\link[=apply_rule]{apply_rule()}}, \code{\link[=decision_args]{decision_args()}}, \code{\link[=read_workbook_result]{read_workbook_result()}}.
 }
