@@ -230,7 +230,7 @@ test_that("each broken rule is its own classed error that names no value", {
       c(decided, "kind: counts"),
       "k_args <- list(cut = 60)",
       "dctools_decision_options_error",
-      "needs as-of"
+      "kind: counts is retired"
     ),
     list(
       sub("decided$", "maybe", decided),
@@ -370,7 +370,7 @@ test_that("declared documents come from contracts/requirements.yml", {
 
 # decision_summary() ------------------------------------------------------------------
 
-test_that("decision_summary() lists every decision, check and counts chunk", {
+test_that("decision_summary() lists every decision and check chunk", {
   skip_if_not_installed("yaml")
   s <- decision_summary(c(fixture_doc("clinical.qmd"), fixture_doc("sap.qmd")))
   expect_identical(
@@ -387,7 +387,7 @@ test_that("decision_summary() lists every decision, check and counts chunk", {
   )
   expect_identical(
     s$kind[1:5],
-    c("decision", "decision", "check", "counts", "decision")
+    c("decision", "decision", "check", "check", "decision")
   )
   expect_identical(s$settings[1], "list(divisor = 88.4)")
   expect_identical(s$settings[2], "(none)")
@@ -665,38 +665,7 @@ test_that("a decision or check chunk not yet decided needs an authority", {
   expect_identical(read_open_items(doc)$owner, "PI")
 })
 
-test_that("a counts chunk not yet decided is an open item and needs an authority", {
-  skip_if_not_installed("yaml")
-  doc <- chunk_doc(
-    c("label: k", "kind: counts", "status: proposed"),
-    "k <- list(n_rows = 10L)"
-  )
-  err <- expect_error(
-    read_open_items(doc),
-    class = "dctools_decision_body_error"
-  )
-  expect_match(
-    conditionMessage(err),
-    "(k): a counts chunk not yet decided needs authority",
-    fixed = TRUE
-  )
-  doc <- chunk_doc(
-    c(
-      "label: k",
-      "kind: counts",
-      "status: proposed",
-      "authority: data manager"
-    ),
-    "k <- list(n_rows = 10L)"
-  )
-  items <- read_open_items(doc)
-  expect_identical(items$id, "k")
-  expect_identical(items$source, "counts")
-  expect_identical(items$owner, "data manager")
-  expect_identical(items$disposition, "unresolved")
-})
-
-test_that("a decided counts chunk with no args target has a no-target link", {
+test_that("a kind: counts chunk is an error wherever the documents are read", {
   skip_if_not_installed("yaml")
   doc <- chunk_doc(
     c(
@@ -710,9 +679,18 @@ test_that("a decided counts chunk with no args target has a no-target link", {
     ),
     "k <- list(n = 120)"
   )
-  links <- .derive_links(.decision_chunk_index(doc), character(0))
-  expect_identical(links$decision_id, "k")
-  expect_identical(links$target, NA_character_)
+  for (read in list(read_open_items, decision_summary, .decision_chunk_index)) {
+    err <- expect_error(read(doc), class = "dctools_decision_options_error")
+    expect_match(
+      conditionMessage(err),
+      ":[0-9]+: decision k: kind: counts is retired"
+    )
+  }
+  err <- expect_error(
+    decision_args(doc, "k"),
+    class = "dctools_decision_options_error"
+  )
+  expect_match(conditionMessage(err), "kind: counts is retired", fixed = TRUE)
 })
 
 test_that("given links add to the derived ones and never remove or override one", {

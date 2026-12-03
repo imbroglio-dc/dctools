@@ -25,7 +25,7 @@ derived identifier does not know Pandoc's \code{-1}, \code{-2} suffixes for
 repeated headings; give such a heading an explicit \verb{\{#id\}}.
 }
 \description{
-One row per decision, check or counts chunk, in document order: the
+One row per decision or check chunk, in document order: the
 generated replacement for a hand-written decision summary table.
 }
 \examples{

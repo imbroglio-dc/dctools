@@ -105,7 +105,7 @@ without its name;
 \item per target, \code{built} and \code{origin_run_id}: the run that built a reused
 (skipped) target, found in the earlier ledgers in \code{path}, or \code{null}
 when unknown;
-\item \code{undecided}: each decision, check or counts chunk of the declared
+\item \code{undecided}: each decision or check chunk of the declared
 decision documents whose status is not \code{decided} (\code{decision_id},
 \code{document}, \code{line}, \code{status}). It does not fail the audit: such a chunk
 cannot reach the pipeline, and is an open item at release.

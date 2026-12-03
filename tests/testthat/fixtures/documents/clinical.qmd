@@ -46,16 +46,16 @@ one_row_per_patient_args <- list()
 egfr_plausible_args <- list(lower = 0, upper = 200, allow_missing = TRUE)
 ```
 
-## Pinned counts
+## Transferred counts
 
 ```{r}
 #| label: clinical_expected_counts
-#| kind: counts
+#| kind: check
 #| status: decided
 #| decided-by: A. Analyst
 #| decided-on: 2026-11-18
-#| authority: analyst
-#| as-of: 2026-11-18 render
+#| authority: data manager
+#| rule: check_transfer_counts
 clinical_expected_counts <- list(n_patients = 1200L, n_rows = 4512L)
 ```
 

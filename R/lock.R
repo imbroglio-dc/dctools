@@ -826,7 +826,7 @@
 #' `tar_target(<name>, ...)` (`location: null` for targets defined another
 #' way).
 #'
-#' Coverage is recorded as entries too. A decided decision, check or counts
+#' Coverage is recorded as entries too. A decided decision or check
 #' chunk gets a `no_target` entry (role `"coverage"`, with a `reason`) when
 #' it has no args target, when its `rule` names no project function (a
 #' decision or check chunk that names no rule gets one too), or when no
@@ -1095,8 +1095,7 @@ computation_lock <- function(
   )
 }
 
-# `no_target` coverage entries for decided decision, check and counts chunks
-# (a counts chunk need not name a rule): no args
+# `no_target` coverage entries for decided decision and check chunks: no args
 # target (unless a link row already lists the decision with no target), a
 # `rule` that names no project function, or an args target that no target
 # passes on.
@@ -1119,7 +1118,7 @@ computation_lock <- function(
   for (key in names(index)) {
     chunk <- index[[key]]
     if (
-      !isTRUE(chunk$kind %in% c("decision", "check", "counts")) ||
+      !isTRUE(chunk$kind %in% c("decision", "check")) ||
         !identical(chunk$options$status, "decided")
     ) {
       next
@@ -1130,10 +1129,7 @@ computation_lock <- function(
     }
     rule <- .opt_string(chunk$options, "rule")
     if (is.null(rule)) {
-      # Pinned counts need not name a rule; settings and checks do.
-      if (!identical(chunk$kind, "counts")) {
-        out <- c(out, list(.coverage_entry(key, chunk, "no rule named")))
-      }
+      out <- c(out, list(.coverage_entry(key, chunk, "no rule named")))
     } else if (is.null(ctx$functions[[rule]])) {
       out <- c(
         out,

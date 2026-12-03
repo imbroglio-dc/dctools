@@ -131,7 +131,7 @@ listed with \code{target: null}. Commands and descriptions come from
 \verb{tar_target(<name>, ...)} (\code{location: null} for targets defined another
 way).
 
-Coverage is recorded as entries too. A decided decision, check or counts
+Coverage is recorded as entries too. A decided decision or check
 chunk gets a \code{no_target} entry (role \code{"coverage"}, with a \code{reason}) when
 it has no args target, when its \code{rule} names no project function (a
 decision or check chunk that names no rule gets one too), or when no

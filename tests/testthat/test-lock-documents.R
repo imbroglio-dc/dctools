@@ -1006,7 +1006,7 @@ test_that("default-package functions passed by value and project globals are lis
   )))
 })
 
-test_that("a decided counts chunk that nothing reads is a coverage item, with no rule needed", {
+test_that("a kind: counts chunk stops the lock, naming its document and line", {
   skip_doc_lock()
   proj <- doc_lock_fixture()
   cat(
@@ -1026,11 +1026,14 @@ test_that("a decided counts chunk that nothing reads is a coverage item, with no
     append = TRUE
   )
   doc_lock_commit(proj)
-  lock <- computation_lock(script = "_targets.R", repo = proj)
-  e <- entries_of(lock, "cohort_counts")
-  expect_length(e, 1L)
-  expect_identical(e[[1]]$call_status, "no_target")
-  expect_identical(e[[1]]$reason, "no args target")
+  err <- expect_error(
+    computation_lock(script = "_targets.R", repo = proj),
+    class = "dctools_decision_options_error"
+  )
+  expect_match(
+    conditionMessage(err),
+    "docs/sap/sap.qmd:[0-9]+: decision cohort_counts: kind: counts is retired"
+  )
 })
 
 test_that("given links add to the derived ones in the lock", {
