@@ -55,8 +55,8 @@ protection that must travel with the repo regardless lives in the
 \code{.gitignore} (raw/derived data and data extensions are ignored).
 \item \code{"package"} - wraps \code{\link[usethis:create_package]{usethis::create_package()}} and layers the package
 best-practices set (MIT license, testthat 3, roxygen markdown, pkgdown,
-R-CMD-check + coverage + pkgdown GitHub Actions, NEWS, self-contained
-\verb{.claude/}).
+R-CMD-check + coverage + pkgdown GitHub Actions, NEWS, Air formatter
+config). Like \code{"analysis"}, it writes no \verb{.claude/}.
 }
 }
 \seealso{
