@@ -400,6 +400,42 @@ test_that("decision_summary() lists every decision, check and counts chunk", {
   expect_identical(s$decided_by[1], "A. Analyst")
   expect_identical(s$rule[3], "check_egfr")
   expect_identical(s$line[1], 13L)
+  expect_identical(s$section[1:2], c("Creatinine units", "One row per patient"))
+  expect_identical(s$anchor[1:2], c("creatinine-units", "one-row-per-patient"))
+  expect_identical(s$anchor[6], "primary-model")
+})
+
+test_that("decision_summary() anchors: explicit ids, derived ids, none", {
+  skip_if_not_installed("yaml")
+  doc <- withr::local_tempfile(fileext = ".qmd")
+  chunk <- function(label) {
+    c(
+      "```{r}",
+      paste0("#| label: ", label),
+      "#| status: proposed",
+      paste0(label, "_args <- list()"),
+      "```"
+    )
+  }
+  writeLines(
+    c(
+      chunk("before_any_heading"),
+      "### 6. Creatinine units {#creatinine_units .unnumbered}",
+      chunk("creatinine_units"),
+      "## 2. Raw inputs & files",
+      "```{python}",
+      "# not a heading",
+      "```",
+      chunk("raw_inputs")
+    ),
+    doc
+  )
+  s <- decision_summary(doc)
+  expect_identical(
+    s$section,
+    c(NA, "6. Creatinine units", "2. Raw inputs & files")
+  )
+  expect_identical(s$anchor, c(NA, "creatinine_units", "raw-inputs-files"))
 })
 
 # read_open_items() -------------------------------------------------------------------

@@ -1,3 +1,22 @@
+# dctools 0.2.4
+
+* **New: `save_workbook_result()` and `read_workbook_result()`**, for parity
+  as pipeline targets (the form the biostat `decision-workbook` skill
+  describes). A decision workbook saves each decided section's input and
+  result, and its final dataset, under `data/processed/` with the SHA-256 of
+  the workbook source; a parity target reads the snapshot back, refusing it
+  (`dctools_snapshot_stale_error`) if the workbook has changed since the
+  render, and compares it with the rule's or prep's output by
+  `check_parity()`. These were meant for 0.2.3 but missed its merge.
+* **`check_parity()` errors are also `dctools_safe_error`s** (`code`
+  `parity_mismatch` or `parity_input`, integer `counts`), so a failing parity
+  target shows a masked status under `run_targets_safe()`. Its `counts` field
+  holds integers, no longer masked strings.
+* **`decision_summary()` gains `section` and `anchor` columns**: the nearest
+  heading above each chunk and its identifier (an explicit `{#id}`, or the
+  one Pandoc derives), so a workbook's summary table can link each row to
+  its section.
+
 # dctools 0.2.3
 
 * **Breaking: a `kind: counts` chunk not yet decided is an open item**, as a

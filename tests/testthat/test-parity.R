@@ -59,7 +59,9 @@ test_that("NA equals NA, but NA against a value differs", {
     check_parity(d, r, by = "patient_id"),
     class = "dctools_parity_mismatch"
   )
-  expect_identical(err$counts$rows_with_differing_values, "<11")
+  expect_identical(err$counts$rows_with_differing_values, 1L)
+  expect_identical(err$code, "parity_mismatch")
+  expect_s3_class(err, "dctools_safe_error")
 })
 
 test_that("a mismatch reports masked counts per column, never values or keys", {
@@ -78,7 +80,7 @@ test_that("a mismatch reports masked counts per column, never values or keys", {
     "rows with a differing value: 12 (creat 12, aki <11)",
     fixed = TRUE
   )
-  expect_identical(err$counts, list(rows_with_differing_values = "12"))
+  expect_identical(err$counts, list(rows_with_differing_values = 12L))
   expect_false(grepl("P0", msg))
   expect_false(grepl(format(d$creat[1]), msg, fixed = TRUE))
   expect_null(conditionCall(err))

@@ -66,6 +66,8 @@ reference:
       - read_open_items
       - apply_rule
       - check_parity
+      - save_workbook_result
+      - read_workbook_result
   - title: Clinical formulas
     contents:
       - ckd_epi_2021

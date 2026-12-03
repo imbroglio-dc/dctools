@@ -17,7 +17,12 @@ A data frame with character columns \code{document}, \code{key}, \code{kind},
 \code{status}, \code{decided_by}, \code{decided_on}, \code{authority}, \code{rule}, \code{settings}
 (the settings as written, or the reason the chunk cannot be read) and
 \code{problem} (\code{NA} when \code{decision_args()} would accept the chunk), and
-integer \code{line}.
+integer \code{line}, plus \code{section} (the text of the nearest heading above the
+chunk) and \code{anchor} (that heading's \verb{\{#id\}}, or else the identifier
+Pandoc derives from its text; \code{NA} with no heading above), so a summary
+table can link each row to its section as \verb{[section](#anchor)}. A
+derived identifier does not know Pandoc's \code{-1}, \code{-2} suffixes for
+repeated headings; give such a heading an explicit \verb{\{#id\}}.
 }
 \description{
 One row per decision, check or counts chunk, in document order: the
