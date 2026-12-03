@@ -7,7 +7,13 @@
 # docs/superpowers/specs/2026-11-24-decided-settings-design.md, sections 3.1-3.4
 # and 3.7.
 
-.decision_kinds <- c("decision", "check", "counts", "open")
+.decision_kinds <- c("decision", "check", "open")
+# Retired in 0.3.0: pinned counts are outputs, not decisions (spec section 9).
+.retired_counts_problem <- paste0(
+  "kind: counts is retired (dctools 0.3.0): pinned counts are outputs; ",
+  "use count targets and parity targets, or a kind: check chunk for a count ",
+  "that comes from outside the data"
+)
 .decision_statuses <- c("open", "proposed", "decided")
 # Options that make a chunk a decision chunk (a chunk with none of them is
 # ordinary code and is ignored).
@@ -17,8 +23,7 @@
   "rule",
   "decided-by",
   "decided-on",
-  "authority",
-  "as-of"
+  "authority"
 )
 
 .decision_error <- function(message, class) {
@@ -292,6 +297,12 @@
     ))
   }
   kind <- chunk$options$kind
+  if (identical(kind, "counts")) {
+    return(list(
+      class = "dctools_decision_options_error",
+      problem = .retired_counts_problem
+    ))
+  }
   if (
     !is.null(kind) &&
       !(is.character(kind) && length(kind) == 1L && kind %in% .decision_kinds)
@@ -350,14 +361,6 @@
     return(list(
       class = "dctools_decision_options_error",
       problem = "decided-on must be a date, YYYY-MM-DD"
-    ))
-  }
-  if (
-    identical(kind, "counts") && is.null(.opt_string(chunk$options, "as-of"))
-  ) {
-    return(list(
-      class = "dctools_decision_options_error",
-      problem = "a counts chunk needs as-of"
     ))
   }
   rule <- chunk$options$rule
@@ -431,6 +434,18 @@
           "dctools_decision_options_error"
         )
       }
+      if (identical(chunk$options$kind, "counts")) {
+        .decision_error(
+          sprintf(
+            "%s:%d: decision %s: %s",
+            doc,
+            chunk$line,
+            chunk$label,
+            .retired_counts_problem
+          ),
+          "dctools_decision_options_error"
+        )
+      }
       if (!is.null(index[[chunk$label]])) {
         prior <- index[[chunk$label]]
         .decision_error(
@@ -485,7 +500,7 @@
 #' render is never read.
 #'
 #' A decision chunk is an R chunk whose `#|` options include any of `kind`,
-#' `status`, `rule`, `decided-by`, `decided-on`, `authority` or `as-of`:
+#' `status`, `rule`, `decided-by`, `decided-on` or `authority`:
 #'
 #' ````
 #' ```{r}
@@ -501,8 +516,7 @@
 #' ````
 #'
 #' `decision_args()` requires exactly one chunk labelled `key` in the
-#' document, of `kind` `decision` (the default), `check` or `counts` (which
-#' also needs `as-of`); `status: decided` with `decided-by`, `decided-on`
+#' document, of `kind` `decision` (the default) or `check`; `status: decided` with `decided-by`, `decided-on`
 #' (`YYYY-MM-DD`) and `authority`; and a body that is exactly one assignment
 #' of a literal list. Literal means a number, string, logical, `NULL`, `NA`,
 #' a negative number, `c()` of these, or a `list()` of literals, nested; the
@@ -659,7 +673,7 @@ decision_args <- function(document, key) {
 # The derived links from chunks and manifest commands: a target whose command
 # is decision_args(<document>, "<key>") is the args target of that key (role
 # "args"); a target whose top-level call passes an args target as an
-# argument applies it (role "applies"). A decided decision, check or counts
+# argument applies it (role "applies"). A decided decision or check
 # chunk with no args target has a row with target NA (a chunk not yet decided
 # is an open item, not a missing target).
 .derive_links <- function(index, commands) {
@@ -707,7 +721,7 @@ decision_args <- function(document, key) {
   }
   for (key in names(index)) {
     if (
-      isTRUE(index[[key]]$kind %in% c("decision", "check", "counts")) &&
+      isTRUE(index[[key]]$kind %in% c("decision", "check")) &&
         identical(index[[key]]$options$status, "decided") &&
         !key %in% unlist(args_of)
     ) {
@@ -765,14 +779,14 @@ decision_args <- function(document, key) {
   out
 }
 
-# The decision, check and counts chunks not yet decided, for the run ledger
+# The decision and check chunks not yet decided, for the run ledger
 # and the runner's summary: list(decision_id, document, line, status).
 .undecided_chunks <- function(index) {
   out <- list()
   for (chunk in index) {
     status <- .option_or_na(chunk$options, "status")
     if (
-      isTRUE(chunk$kind %in% c("decision", "check", "counts")) &&
+      isTRUE(chunk$kind %in% c("decision", "check")) &&
         !identical(status, "decided")
     ) {
       out[[length(out) + 1L]] <- list(
@@ -794,7 +808,7 @@ decision_args <- function(document, key) {
 #' or a file target holding one, is that decision's args target (role
 #' `"args"`). A target whose top-level call passes an args target as an
 #' argument, by position or by name, applies it (role `"applies"`). A
-#' decided decision, check or counts chunk with no args target has one row with
+#' decided decision or check chunk with no args target has one row with
 #' `target = NA`, so the run audit's decision check fails until it is wired;
 #' a chunk not yet decided is an open item ([read_open_items()]), not a
 #' missing target. Commands come from `targets::tar_manifest()`; the documents
@@ -859,7 +873,7 @@ decision_links <- function(
 
 #' Summarise the decision chunks of decision documents
 #'
-#' One row per decision, check or counts chunk, in document order: the
+#' One row per decision or check chunk, in document order: the
 #' generated replacement for a hand-written decision summary table.
 #'
 #' @param documents Paths of decision documents, relative to `repo` (an
@@ -891,7 +905,7 @@ decision_summary <- function(documents, repo = ".") {
   index <- .decision_chunk_index(documents, repo)
   rows <- lapply(index, function(chunk) {
     if (
-      !isTRUE(chunk$kind %in% c("decision", "check", "counts")) &&
+      !isTRUE(chunk$kind %in% c("decision", "check")) &&
         !is.na(chunk$kind)
     ) {
       return(NULL)
@@ -965,7 +979,7 @@ decision_summary <- function(documents, repo = ".") {
   }
   for (chunk in index) {
     where <- sprintf("%s:%d (%s)", chunk$document, chunk$line, chunk$label)
-    if (chunk$kind %in% c("decision", "check", "counts")) {
+    if (chunk$kind %in% c("decision", "check")) {
       status <- .option_or_na(chunk$options, "status")
       if (!identical(status, "decided")) {
         # Every open question has an owner: who decides it.
@@ -1081,7 +1095,7 @@ decision_summary <- function(documents, repo = ".") {
 #' The unresolved-item inventory, read from the decision documents (it
 #' replaces `records/unresolved.yml`):
 #'
-#' * every decision, check or counts chunk whose `status` is not `decided` is one
+#' * every decision or check chunk whose `status` is not `decided` is one
 #'   item, with id the chunk label, owner its `authority` and disposition
 #'   `unresolved`; such a chunk without `authority` is a problem;
 #' * every `kind: open` chunk is one item, with id the chunk label: its body

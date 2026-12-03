@@ -24,7 +24,7 @@ render is never read.
 }
 \details{
 A decision chunk is an R chunk whose \verb{#|} options include any of \code{kind},
-\code{status}, \code{rule}, \code{decided-by}, \code{decided-on}, \code{authority} or \code{as-of}:
+\code{status}, \code{rule}, \code{decided-by}, \code{decided-on} or \code{authority}:
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{```\{r\}
 #| label: creatinine_units
@@ -39,8 +39,7 @@ creatinine_units_args <- list(divisor = 88.4)
 }\if{html}{\out{</div>}}
 
 \code{decision_args()} requires exactly one chunk labelled \code{key} in the
-document, of \code{kind} \code{decision} (the default), \code{check} or \code{counts} (which
-also needs \code{as-of}); \code{status: decided} with \code{decided-by}, \code{decided-on}
+document, of \code{kind} \code{decision} (the default) or \code{check}; \code{status: decided} with \code{decided-by}, \code{decided-on}
 (\code{YYYY-MM-DD}) and \code{authority}; and a body that is exactly one assignment
 of a literal list. Literal means a number, string, logical, \code{NULL}, \code{NA},
 a negative number, \code{c()} of these, or a \code{list()} of literals, nested; the

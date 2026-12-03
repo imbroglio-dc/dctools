@@ -522,7 +522,7 @@
 #' * per target, `built` and `origin_run_id`: the run that built a reused
 #'   (skipped) target, found in the earlier ledgers in `path`, or `null`
 #'   when unknown;
-#' * `undecided`: each decision, check or counts chunk of the declared
+#' * `undecided`: each decision or check chunk of the declared
 #'   decision documents whose status is not `decided` (`decision_id`,
 #'   `document`, `line`, `status`). It does not fail the audit: such a chunk
 #'   cannot reach the pipeline, and is an open item at release.

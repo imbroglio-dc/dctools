@@ -1,3 +1,16 @@
+# dctools 0.3.0
+
+* **Breaking: `kind: counts` is retired.** Pinned counts are outputs of the
+  decisions, not decisions (biostat-support decided-settings spec, section
+  9). A chunk with `kind: counts` is now a `dctools_decision_options_error`
+  naming its document, line and label, wherever the decision documents are
+  read (`decision_args()`, `decision_links()`, `decision_summary()`,
+  `read_open_items()`, `computation_lock()`, the run ledger and the release
+  bundle), so an existing one is converted, never ignored. Its jobs move to
+  parity targets (0.2.4), count targets, and a `kind: check` chunk for a
+  count that comes from outside the data. `as-of` is no longer a decision
+  chunk option. This reverses 0.2.3's counts open items.
+
 # dctools 0.2.4
 
 * **New: `save_workbook_result()` and `read_workbook_result()`**, for parity
