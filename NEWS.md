@@ -1,3 +1,13 @@
+# dctools (development version)
+
+* **`create_project(type = "package")` no longer writes `.claude/`.** It
+  wrote a `git-guard.sh` hook that matched command text: any Bash call
+  containing both `git push` and the word `main` was blocked, including
+  `gh pr create --base main` and pushes from feature branches. The biostat
+  plugin's guards, which check what git will actually do, cover main-branch
+  protection, matching `create_project(type = "analysis")`, which never
+  wrote `.claude/` either. dctools' own copy of the hook is removed too.
+
 # dctools 0.2.4
 
 * **New: `save_workbook_result()` and `read_workbook_result()`**, for parity
