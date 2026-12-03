@@ -84,8 +84,8 @@ fixture_links <- function() {
   git("add", "-A")
   git("commit", "-q", "-m", "fixture")
   # tar_manifest(), tar_network() and tar_outdated() source _targets.R in a
-  # child process, which loads dctools through DCTOOLS_TEST_SRC.
-  withr::local_envvar(DCTOOLS_TEST_SRC = dctools_src())
+  # child process, which loads dctools through DCTOOLS_TEST_LIB (or _SRC).
+  local_dctools_children()
   before <- withr::with_dir(
     proj,
     .inputs_before(
@@ -158,10 +158,10 @@ ledger_fixture <- function(fail = FALSE) {
   .fixture_cache[[key]]
 }
 
-# Also sets DCTOOLS_TEST_SRC for the calling test: the audit's targets calls
+# Also sets DCTOOLS_TEST_LIB and DCTOOLS_TEST_SRC for the calling test: the audit's targets calls
 # source _targets.R in a child process that must load this dctools.
 copy_fixture <- function(fail = FALSE, env = parent.frame()) {
-  withr::local_envvar(DCTOOLS_TEST_SRC = dctools_src(), .local_envir = env)
+  local_dctools_children(env)
   src <- ledger_fixture(fail)
   dest <- file.path(withr::local_tempdir(.local_envir = env), "project")
   fs::dir_copy(src, dest)

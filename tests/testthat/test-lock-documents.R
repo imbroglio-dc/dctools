@@ -608,7 +608,7 @@ test_that("dynamic branching over a nested settings grid stays visible to the lo
   skip_doc_lock()
   skip_subprocess(c("processx", "targets"))
   proj <- doc_lock_fixture(load = TRUE)
-  withr::local_envvar(DCTOOLS_TEST_SRC = dctools_src())
+  local_dctools_children()
   writeLines("targets::tar_make(reporter = 'silent')", file.path(proj, "run.R"))
   res <- run_rscript(proj, "run.R")
   expect_identical(res$status, 0L, info = res$stderr)
