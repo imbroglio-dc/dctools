@@ -10,6 +10,15 @@
   parity targets (0.2.4), count targets, and a `kind: check` chunk for a
   count that comes from outside the data. `as-of` is no longer a decision
   chunk option. This reverses 0.2.3's counts open items.
+# dctools (development version)
+
+* **`create_project(type = "package")` no longer writes `.claude/`.** It
+  wrote a `git-guard.sh` hook that matched command text: any Bash call
+  containing both `git push` and the word `main` was blocked, including
+  `gh pr create --base main` and pushes from feature branches. The biostat
+  plugin's guards, which check what git will actually do, cover main-branch
+  protection, matching `create_project(type = "analysis")`, which never
+  wrote `.claude/` either. dctools' own copy of the hook is removed too.
 
 # dctools 0.2.4
 

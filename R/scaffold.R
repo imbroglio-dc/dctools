@@ -68,8 +68,8 @@ make_file_dirs <- function(
 #'   `.gitignore` (raw/derived data and data extensions are ignored).
 #' * `"package"` - wraps [usethis::create_package()] and layers the package
 #'   best-practices set (MIT license, testthat 3, roxygen markdown, pkgdown,
-#'   R-CMD-check + coverage + pkgdown GitHub Actions, NEWS, self-contained
-#'   `.claude/`).
+#'   R-CMD-check + coverage + pkgdown GitHub Actions, NEWS, Air formatter
+#'   config). Like `"analysis"`, it writes no `.claude/`.
 #'
 #' @param name Project name (also the new directory name).
 #' @param path Parent directory in which to create the project (default ".").
@@ -133,7 +133,6 @@ create_project <- function(
     .try("pkgdown CI", usethis::use_github_action("pkgdown"))
   })
   .write_air_toml(dest)
-  .write_claude_package(dest)
   if (isTRUE(git)) .git_init(dest)
 }
 
@@ -420,30 +419,6 @@ create_project <- function(
       "indent-width = 2"
     ),
     fs::path(dest, "air.toml")
-  )
-}
-
-.write_claude_package <- function(dest) {
-  cl <- fs::path(dest, ".claude")
-  fs::dir_create(fs::path(cl, "hooks"))
-  writeLines(
-    c(
-      "#!/usr/bin/env bash",
-      "# Block direct pushes to main/master; encourage PR workflow.",
-      "set -euo pipefail",
-      "payload=\"$(cat)\"",
-      "cmd=\"$(printf '%s' \"$payload\" | sed -n 's/.*\\\"command\\\"[[:space:]]*:[[:space:]]*\\\"\\(.*\\)\\\".*/\\1/p')\"",
-      "case \"$cmd\" in",
-      "  *\"git push\"*) printf '%s' \"$cmd\" | grep -qE '\\\\b(main|master)\\\\b' && { echo 'GUARD: push to main/master blocked; use a PR.' >&2; exit 2; } ;;",
-      "esac",
-      "exit 0"
-    ),
-    fs::path(cl, "hooks", "git-guard.sh")
-  )
-  fs::file_chmod(fs::path(cl, "hooks", "git-guard.sh"), "0755")
-  writeLines(
-    '{\n  "hooks": {\n    "PreToolUse": [\n      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "bash .claude/hooks/git-guard.sh" } ] }\n    ]\n  }\n}',
-    fs::path(cl, "settings.json")
   )
 }
 
