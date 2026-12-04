@@ -49,6 +49,9 @@ class Config:
     apps: dict
     required_checks: tuple
     frozen: dict
+    # False for a repo with no gates (a package or tooling repo): apply writes no gate-tag rulesets and removes
+    # any it wrote before, and verify expects none. Such a config freezes only `always` paths.
+    gate_tags: bool = True
 
 
 def _string_list(value, where):
@@ -91,7 +94,7 @@ def _apps(value, require_apps):
 def from_dict(data, *, require_apps=True):
     if not isinstance(data, dict):
         raise ConfigError("trust.yaml must be a mapping")
-    unknown = set(data) - {"version", "apps", "required_checks", "frozen"}
+    unknown = set(data) - {"version", "apps", "required_checks", "frozen", "gate_tags"}
     if unknown:
         raise ConfigError(f"unknown keys {sorted(unknown, key=str)}")
     if data.get("version") != 1:
@@ -110,7 +113,13 @@ def from_dict(data, *, require_apps=True):
     if bad:
         raise ConfigError(f"frozen has unknown gates {sorted(bad, key=str)}; use {list(FROZEN_KEYS)}")
     frozen = {gate: _path_patterns(paths or [], f"frozen.{gate}") for gate, paths in frozen_raw.items()}
-    return Config(apps=apps, required_checks=checks, frozen=frozen)
+    gate_tags = data.get("gate_tags", True)
+    if not isinstance(gate_tags, bool):
+        raise ConfigError("gate_tags must be true or false")
+    gated = sorted(gate for gate in frozen if gate != "always")
+    if not gate_tags and gated:
+        raise ConfigError(f"gate_tags is false, so frozen can't name gates {gated}; freeze those paths under always")
+    return Config(apps=apps, required_checks=checks, frozen=frozen, gate_tags=gate_tags)
 
 
 def parse(text, *, require_apps=True):
@@ -139,12 +148,15 @@ def load(path, *, require_apps=True):
 
 
 def dump(config):
-    return yaml.safe_dump({
+    data = {
         "version": 1,
         "apps": dict(config.apps),
         "required_checks": list(config.required_checks),
         "frozen": {gate: list(paths) for gate, paths in config.frozen.items()},
-    }, sort_keys=False)
+    }
+    if not config.gate_tags:   # written only when off, so a gated repo's trust.yaml is unchanged
+        data["gate_tags"] = False
+    return yaml.safe_dump(data, sort_keys=False)
 
 
 def _glob_regex(pattern):
