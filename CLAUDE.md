@@ -60,10 +60,12 @@ friction goes to `workflow-feedback.md`, not the decision log.
   Objects are nouns, functions are verbs: a constructor is `create_report()`, never
   `report_new()` or a `noun_verb()` family prefix.
 - **PHI:** never in code, tests, examples, or fixtures.
-- **CI:** only R-CMD-check runs on every push and PR (macOS, Windows, ubuntu release and
-  oldrel-1). Its R-devel job runs weekly (Mondays 06:00 UTC) and by hand, since R-devel
-  builds every dependency from source. pkgdown and test-coverage run only on
-  major-version releases (tags `vX.0.0`) or by hand (`workflow_dispatch`).
+- **CI:** R-CMD-check runs on PRs only (Windows and ubuntu, R release), and the
+  `ci:required-checks` ruleset requires both jobs, so nothing merges red and main gets no
+  second run. A CI job earns its place by catching real failures or guarding a likely
+  accident; macOS, oldrel-1, R-devel, pkgdown and test-coverage were dropped (2026-12-03)
+  because none ever had. The trust workflows (`ownership*`, `trust/`) are written by
+  `biostat-trust apply` and hash-pinned: change them in the biostat plugin, never here.
 - **Air formatting is the default.** Run `air format .` before every commit and keep
   whatever it changes, even in files the change did not touch (Positron formats on save).
   A large pure-formatting diff goes in its own `style:` commit, listed in

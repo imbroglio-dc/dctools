@@ -16,7 +16,7 @@ maintainable and trustworthy.
    devtools::check()      # must pass clean
    ```
 5. Format with [Air](https://posit-dev.github.io/air/): `air format .`
-6. Update `NEWS.md`, open a PR. CI (R-CMD-check, coverage) must be green.
+6. Update `NEWS.md`, open a PR. CI (R-CMD-check) must be green.
 
 ## Conventions
 

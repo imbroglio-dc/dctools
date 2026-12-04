@@ -16,7 +16,7 @@ Description: A personal toolkit of repeated-task helpers for prediction- and
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-URL: https://github.com/imbroglio-dc/dctools, https://imbroglio-dc.github.io/dctools/
+URL: https://github.com/imbroglio-dc/dctools
 BugReports: https://github.com/imbroglio-dc/dctools/issues
 Depends:
     R (>= 4.2.0)
