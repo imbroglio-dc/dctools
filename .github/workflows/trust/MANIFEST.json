@@ -1,6 +1,6 @@
 {
-  ".github/workflows/ownership-review.yml": "6f7771e5a6f8fe79448ad71a0d4c8c52049730374de3e4b36e325322fb984148",
-  ".github/workflows/ownership.yml": "a6d18796283d9f7e929b8c38511da125ee34fd3d6918c66ea25fea0ddbacf670",
+  ".github/workflows/ownership-review.yml": "eb9c9cca78e52cc58d140961f3c02d3151dedc553ad7bacb7fd98a74cd445425",
+  ".github/workflows/ownership.yml": "7ad715fd28496fcc4bf651be4352e8ffbcede1bec0b9d89a5d4b2ac51987ec13",
   ".github/workflows/trust/trust.yaml": "8970d3b1b8e3476d8fd4885bb12f96c266086b7c82ddb5520543efb84af01911",
   ".github/workflows/trust/trustlib/__init__.py": "1de82100b773b2b8dee419e27bd94ec1c5eca7c9aa1816e3227e2f3d1c09c185",
   ".github/workflows/trust/trustlib/config.py": "3cc78a33a3bbf916c257944c0eb51fb667118797de018797f4af64cc675cfdcb",
