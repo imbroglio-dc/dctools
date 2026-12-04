@@ -25,7 +25,7 @@ def desired_rulesets(config):
     checks = [{"context": name, "integration_id": ACTIONS_APP_ID} for name in config.required_checks]
     tag_refs = [f"refs/tags/{gate}" for gate in cfg.GATE_PATTERNS]
     admin = {"actor_id": ADMIN_ROLE, "actor_type": "RepositoryRole"}
-    return {
+    wanted = {
         MAIN: {
             "name": MAIN, "target": "branch", "enforcement": "active",
             "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
@@ -57,6 +57,9 @@ def desired_rulesets(config):
             "rules": [{"type": "update"}, {"type": "deletion"}],
         },
     }
+    if not config.gate_tags:
+        del wanted[TAGS_CREATE], wanted[TAGS_LOCK]
+    return wanted
 
 
 def diff_ruleset(want, have, strict=False):

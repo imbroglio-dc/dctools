@@ -92,7 +92,7 @@ def gather(gh, repo, pr_event, config):
     listed = {name for commit in commits for name in commit.files}
     unlisted = [name for name in changed if name not in listed]
     if unlisted:
-        shown = ", ".join(f"`{name}`" for name in unlisted[:3])
+        shown = ", ".join(f"`{rules.printable(name)}`" for name in unlisted[:3])
         more = f" and {len(unlisted) - 3} more" if len(unlisted) > 3 else ""
         raise Incomplete(f"the PR changes {shown}{more}, which no commit's file list includes, "
                          "so the changes cannot be attributed to commits")
