@@ -1491,12 +1491,15 @@ check_computation_lock <- function(
 # an entry with none of these).
 .lock_entry_rows <- function(e) {
   target <- if (is.null(e$target)) "-" else e$target
+  # A link row with no target can have an NA role, which the JSON round trip
+  # turns into NULL; a NULL column would make this a zero-row data frame.
+  role <- if (is.null(e$role)) "-" else e$role
   loc <- .lock_loc(e$location$file, e$location$line)
   base <- data.frame(
     document = if (is.null(e$document)) "" else e$document,
     decision = e$decision_id,
     target = target,
-    role = e$role,
+    role = role,
     location = loc,
     stringsAsFactors = FALSE
   )

@@ -1,3 +1,19 @@
+# dctools 0.3.1
+
+* **The run ledger and audit find the repository root in R's own path form.**
+  On Windows, `git rev-parse --show-toplevel` reports a repository on a
+  mapped network drive in UNC form (`//server/share/...`) while R works under
+  the drive letter (`S:/...`), so no code location was made repo-relative
+  (audit C1: "the source file is not in the repository") and the ledger
+  directory was not exempt from the clean-tree check. The root is now built
+  from R's normalised path and `git rev-parse --show-cdup`.
+* **`renv.lock` is the nearest one from the project folder up to the
+  repository root**, so a project kept in a subfolder of its repository uses
+  its own. The ledger records it repo-relative as `code$renv_lock`; the audit
+  reads that field and falls back to the same search for older ledgers.
+* **`lock_review_table()` no longer fails on a link row with no target and an
+  `NA` role.** The role became a JSON null and the row a zero-row data frame.
+
 # dctools 0.3.0
 
 * **Breaking: `kind: counts` is retired.** Pinned counts are outputs of the
@@ -10,7 +26,6 @@
   parity targets (0.2.4), count targets, and a `kind: check` chunk for a
   count that comes from outside the data. `as-of` is no longer a decision
   chunk option. This reverses 0.2.3's counts open items.
-# dctools (development version)
 
 * **`create_project(type = "package")` no longer writes `.claude/`.** It
   wrote a `git-guard.sh` hook that matched command text: any Bash call
