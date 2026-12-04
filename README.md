@@ -1,8 +1,7 @@
 # dctools
 
 <!-- badges: start -->
-[![R-CMD-check](https://github.com/imbroglio-dc/helpers/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/imbroglio-dc/helpers/actions/workflows/R-CMD-check.yaml)
-[![Codecov test coverage](https://codecov.io/gh/imbroglio-dc/helpers/branch/main/graph/badge.svg)](https://app.codecov.io/gh/imbroglio-dc/helpers)
+[![R-CMD-check](https://github.com/imbroglio-dc/dctools/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/imbroglio-dc/dctools/actions/workflows/R-CMD-check.yaml)
 [![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 <!-- badges: end -->
 

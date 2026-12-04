@@ -14,9 +14,6 @@ src/*.o
 src/*.so
 src/*.dll
 
-# pkgdown site (built in CI)
-docs/
-
 # scratch
 scratch/
 
