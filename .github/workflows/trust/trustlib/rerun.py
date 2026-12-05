@@ -17,6 +17,11 @@ runs can never pass on a rerun: one past GitHub's 30-day limit on reruns, or one
 base branch has been deleted. Closing and reopening the PR adds a new run but leaves the stuck one; only a push,
 which makes a new head, clears it.
 
+A run that failed to start (`startup_failure`, as when GitHub blocks pull_request_target on a public repo) posted
+no `ownership` check, so it blocks nothing, and GitHub refuses to rerun it: it is left out. GitHub's listing can
+also lag a run that has started by minutes, so an empty listing is asked again until the timeout before the job
+fails for want of a run.
+
 Runs in GitHub Actions from the default branch's copy under .github/workflows/trust/, on the standard library
 and `github` alone: the job installs nothing.
 """
@@ -56,17 +61,31 @@ def main(environ=None, client=GitHub, sleep=time.sleep, clock=time.monotonic, ti
                       title=TITLE if check == "ownership" else f"::error title=rerun-{check}::")
 
 
+def _started(runs):
+    return [run for run in runs if run.get("conclusion") != "startup_failure"]
+
+
 def rerun_head(gh, repo, sha, *, sleep=time.sleep, clock=time.monotonic, timeout=600, poll=10, out=print,
-               title=TITLE, workflow=WORKFLOW, event="pull_request_target", name="ownership"):
+               title=TITLE, workflow=WORKFLOW, event="pull_request_target", name="ownership", wait_for_listing=True):
     """Rerun every `ownership` run on `sha` once all have finished: 0 when each was rerun, 1 otherwise. The review
-    job's body; `biostat-trust tag` calls it for each open PR after a gate tag lands (spec §11, gate-tag timing)."""
-    listed = gh.paginate(f"/repos/{repo}/actions/workflows/{workflow}/runs",
-                         {"event": event, "head_sha": sha}, key="workflow_runs")
-    if not listed:
-        out(f"{title}no {name} run on {sha[:7]}; close and reopen the PR to start one")
-        return 1
-    runs = {run["id"]: run for run in listed}   # GitHub documents no order, so the ids set it
+    job's body; `biostat-trust tag` calls it for each open PR after a gate tag lands (spec §11, gate-tag timing),
+    with `wait_for_listing` off, since those PRs' runs are long listed."""
     deadline = clock() + timeout
+    path, query = f"/repos/{repo}/actions/workflows/{workflow}/runs", {"event": event, "head_sha": sha}
+    listed = gh.paginate(path, query, key="workflow_runs")
+    while wait_for_listing and not _started(listed) and clock() < deadline:
+        sleep(poll)
+        listed = gh.paginate(path, query, key="workflow_runs")
+    if not _started(listed):
+        unstarted = sorted(run["id"] for run in listed)
+        if unstarted:
+            out(f"{title}{name} {'run' if len(unstarted) == 1 else 'runs'} {', '.join(map(str, unstarted))} on "
+                f"{sha[:7]} failed to start, so there is no {name} run to rerun; once the cause is fixed (for a public "
+                "repo, an Actions policy that allows pull_request_target), close and reopen the PR to start one")
+        else:
+            out(f"{title}no {name} run on {sha[:7]}; close and reopen the PR to start one")
+        return 1
+    runs = {run["id"]: run for run in _started(listed)}   # GitHub documents no order, so the ids set it
     # A run still going may have read the reviews before this one landed, so every run is rerun once all finish.
     while True:
         going = [i for i in sorted(runs) if runs[i]["status"] != "completed"]
