@@ -127,12 +127,21 @@ def passed(findings):
     return not any(f.fatal for f in findings)
 
 
+def printable(text):
+    """`text` with each control character shown as its escape (a newline as `\\n`).
+
+    A file name is the PR author's to choose and may hold a newline. Printed raw to the check's log, the line
+    after it would be read as a workflow command (`::error ...`, `::stop-commands::`); escaped, the name stays
+    on its own line."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii") for c in text)
+
+
 def summary(findings, pr):
     verdict = "passed" if passed(findings) else "failed"
     lines = [f"## ownership: {verdict} (PR #{pr.number}, head {pr.head_sha[:7]})", "",
              "| | Rule | Finding |", "|---|---|---|"]
     for finding in findings:
         mark = "❌" if finding.fatal else "✅"
-        message = finding.message.replace("|", "\\|")
+        message = printable(finding.message).replace("|", "\\|")
         lines.append(f"| {mark} | {finding.rule} | {message} |")
     return "\n".join(lines) + "\n"
