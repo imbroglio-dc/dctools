@@ -12,11 +12,12 @@ from . import config as cfg, rules, verify
 from .github import GitHub, GitHubError
 
 NULL_SHA = "0" * 40
-# GitHub stops listing here without saying so: a list this long may be cut short.
+# GitHub stops listing here without saying so: a list this long may be cut short, so the files or commits are read
+# another way (the commits' trees, or a compare's pages).
 PR_FILES_CAP = 3000
 PR_COMMITS_CAP = 250
 COMMIT_FILES_CAP = 3000
-COMPARE_COMMITS_CAP = 250
+COMPARE_PAGE = 100
 
 
 class Incomplete(Exception):
@@ -30,56 +31,88 @@ def _names(entry):
     return names
 
 
-def pushers_by_commit(gh, repo, branch, base_ref):
-    """Commit sha -> login of whoever first pushed it to `branch`, from the Activity API."""
+def compare_commits(gh, repo, start, end):
+    """Every commit `end` has that `start` lacks. One compare response stops at 250 commits; its pages go on, and
+    `total_commits` says how many there are, so a short list is caught."""
+    path, listed, page, total = f"/repos/{repo}/compare/{start}...{end}", [], 1, None
+    while True:
+        data = gh.get(path, {"per_page": COMPARE_PAGE, "page": page})
+        batch = data.get("commits") or []
+        if total is None:
+            total = data.get("total_commits", len(batch))
+        listed += batch
+        if not batch or len(listed) >= total:
+            break
+        page += 1
+    if len(listed) != total:
+        raise Incomplete(f"compare {start[:7]}...{end[:7]} lists {len(listed)} of its {total} commits")
+    return listed
+
+
+def pushers_by_commit(gh, repo, branch, base):
+    """Commit sha -> login of whoever first pushed it to `branch`, from the Activity API. A branch's creation
+    pushed what `base` lacks. `base` is the PR's base commit, not its branch: after a merge the branch has the
+    PR's commits, and a deleted base branch can't be compared at all."""
     found = {}
     events = gh.paginate(f"/repos/{repo}/activity", {"ref": f"refs/heads/{branch}", "direction": "asc"})
     for event in events:
         if event.get("activity_type") not in ("push", "force_push", "branch_creation"):
             continue
         before = event.get("before") or NULL_SHA
-        start = base_ref if before == NULL_SHA else before
+        start = base if before == NULL_SHA else before
         actor = (event.get("actor") or {}).get("login")
-        span = f"{start}...{event['after']}"
-        listed = gh.get(f"/repos/{repo}/compare/{span}").get("commits", [])
-        if len(listed) >= COMPARE_COMMITS_CAP:   # a dropped commit would be taken for someone else's later
-            raise Incomplete(f"compare {start[:7]}...{event['after'][:7]} lists {len(listed)} commits; GitHub "
-                             f"lists at most {COMPARE_COMMITS_CAP}, so the list may be cut short")
-        for commit in listed:
+        for commit in compare_commits(gh, repo, start, event["after"]):
             found.setdefault(commit["sha"], actor)   # first push wins: a later event may list it again
     return found
+
+
+def _tree(gh, repo, sha):
+    """path -> (mode, object sha) of every file in commit `sha`."""
+    commit = gh.get(f"/repos/{repo}/git/commits/{sha}")
+    data = gh.get(f"/repos/{repo}/git/trees/{commit['tree']['sha']}", {"recursive": "1"})
+    if data.get("truncated"):
+        raise Incomplete(f"GitHub cut short the file tree of {sha[:7]}, so its changes can't be listed")
+    return {e["path"]: (e.get("mode"), e.get("sha")) for e in data.get("tree", []) if e.get("type") != "tree"}
+
+
+def tree_changes(gh, repo, old, new):
+    """The paths whose content or mode differs between commits `old` (None: an empty tree) and `new`, from the two
+    trees, which GitHub doesn't cap at 3000 files. A rename shows as both names."""
+    before = _tree(gh, repo, old) if old else {}
+    after = _tree(gh, repo, new)
+    return tuple(sorted(path for path in before.keys() | after.keys() if before.get(path) != after.get(path)))
 
 
 def _commit_files(gh, repo, sha):
     """(the files a commit changes, its author's login, its committer's login). A login is None when GitHub ties
     the commit's email to no account. `paginate` keeps only the file pages, so the commit's own fields come from
-    one more read of its first page."""
+    one more read of its first page. Past GitHub's cap the files come from the trees, against the first parent."""
     entries = gh.paginate(f"/repos/{repo}/commits/{sha}", key="files")
-    if len(entries) >= COMMIT_FILES_CAP:
-        raise Incomplete(f"commit {sha[:7]} lists {len(entries)} files; GitHub lists at most {COMMIT_FILES_CAP} "
-                         "per commit, so the list may be cut short")
     commit = gh.get(f"/repos/{repo}/commits/{sha}")
     author, committer = ((commit.get(role) or {}).get("login") for role in ("author", "committer"))
+    if len(entries) >= COMMIT_FILES_CAP:
+        parents = [parent["sha"] for parent in commit.get("parents", [])]
+        return tree_changes(gh, repo, parents[0] if parents else None, sha), author, committer
     return tuple(name for entry in entries for name in _names(entry)), author, committer
 
 
 def gather(gh, repo, pr_event, config):
     number = pr_event["number"]
     head_repo = (pr_event["head"].get("repo") or {}).get("full_name")
+    head, base = pr_event["head"]["sha"], pr_event["base"]["sha"]
     entries = gh.paginate(f"/repos/{repo}/pulls/{number}/files")
-    if len(entries) >= PR_FILES_CAP:
-        raise Incomplete(f"the PR lists {len(entries)} changed files; GitHub lists at most {PR_FILES_CAP}, "
-                         "so the list may be cut short")
-    changed = tuple(name for entry in entries for name in _names(entry))
+    if len(entries) >= PR_FILES_CAP:   # what the PR changes: its head against the merge base, as GitHub diffs it
+        merge_base = gh.get(f"/repos/{repo}/compare/{base}...{head}", {"per_page": 1})["merge_base_commit"]["sha"]
+        changed = tree_changes(gh, repo, merge_base, head)
+    else:
+        changed = tuple(name for entry in entries for name in _names(entry))
     shas = [c["sha"] for c in gh.paginate(f"/repos/{repo}/pulls/{number}/commits")]
-    if len(shas) >= PR_COMMITS_CAP:
-        raise Incomplete(f"the PR lists {len(shas)} commits; GitHub lists at most {PR_COMMITS_CAP}, "
-                         "so the list may be cut short")
-    head = pr_event["head"]["sha"]
+    if len(shas) >= PR_COMMITS_CAP:   # the same commits the PR lists: what its head has that its base lacks
+        shas = [c["sha"] for c in compare_commits(gh, repo, base, head)]
     if head not in shas:   # GitHub documents no order, so membership is all that can be asked
         raise Incomplete(f"the PR's head commit {head[:7]} is not in its commit listing, "
                          "which may be stale or cut short")
-    pushers = pushers_by_commit(gh, repo, pr_event["head"]["ref"], pr_event["base"]["ref"])
+    pushers = pushers_by_commit(gh, repo, pr_event["head"]["ref"], base)
     bots = set(rules.app_logins(config).values())
     commits = []
     for sha in shas:
