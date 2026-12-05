@@ -1,6 +1,6 @@
 Package: dctools
 Title: Reusable Utilities and Project Scaffolding for Biostatistics Research
-Version: 0.3.0
+Version: 0.3.1
 Authors@R:
     person(given = "David",
            family = "Chen",
