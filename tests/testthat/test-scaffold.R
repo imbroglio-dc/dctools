@@ -157,6 +157,23 @@ test_that("create_project(type = 'analysis') declares the decision documents", {
   expect_identical(readLines(sap), "kept")
 })
 
+test_that("create_project(git = TRUE) commits the scaffold on main", {
+  skip_if_not_installed("gert")
+  skip_if(
+    inherits(try(gert::git_signature_default(), silent = TRUE), "try-error"),
+    "no git identity configured"
+  )
+  parent <- withr::local_tempdir()
+  dest <- create_project(
+    "gitproj",
+    path = parent,
+    type = "analysis",
+    git = TRUE
+  )
+  expect_identical(gert::git_branch(repo = dest), "main")
+  expect_identical(nrow(gert::git_log(repo = dest)), 1L)
+})
+
 test_that("create_project aborts on a non-empty destination", {
   parent <- withr::local_tempdir()
   create_project("dup", path = parent, type = "analysis", git = FALSE)

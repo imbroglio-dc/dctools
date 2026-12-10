@@ -75,7 +75,8 @@ make_file_dirs <- function(
 #' @param path Parent directory in which to create the project (default ".").
 #' @param type `"analysis"` or `"package"`.
 #' @param targets Logical; for analysis projects, scaffold a `_targets.R` stub.
-#' @param git Logical; initialise a fresh git repository (default `TRUE`).
+#' @param git Logical; initialise a fresh git repository with the scaffold as
+#'   its first commit, on branch `main` (default `TRUE`).
 #' @return The created project path, invisibly.
 #' @seealso The `project-setup` skill (biostat marketplace), which calls this to
 #'   scaffold mechanics and then generates the project router.
@@ -439,6 +440,12 @@ create_project <- function(
     gert::git_init(dest)
     gert::git_add(".", repo = dest)
     gert::git_commit("Initial project scaffold", repo = dest)
+    # libgit2 names the first branch from init.defaultBranch, else "master";
+    # the trust rulesets and every guard expect "main".
+    branch <- gert::git_branch(repo = dest)
+    if (!identical(branch, "main")) {
+      gert::git_branch_move(branch, "main", repo = dest)
+    }
   })
 }
 
