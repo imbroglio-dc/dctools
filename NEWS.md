@@ -1,3 +1,9 @@
+# dctools 0.3.2
+
+* **`create_project(git = TRUE)` commits the scaffold on `main`.** libgit2
+  named the first branch after `init.defaultBranch`, else `master`, while the
+  trust rulesets and the git guards expect `main`.
+
 # dctools 0.3.1
 
 * **The run ledger and audit find the repository root in R's own path form.**
