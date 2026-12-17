@@ -39,3 +39,4 @@ frozen:
   - tests/testthat/test-release-*.R
   - tests/testthat/test-report*.R
   - tests/testthat/test-stamp.R
+gate_tags: false
