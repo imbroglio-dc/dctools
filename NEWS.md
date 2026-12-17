@@ -1,3 +1,15 @@
+# dctools 0.3.3
+
+* **`create_project(type = "analysis")` commits a `main` that passes the trust
+  setup's tests check on its own.** The trust-apply PR's tests check restores
+  `main`'s `renv.lock`, and on sepsis_burn and ANGLT1 that lockfile lacked
+  testthat (and on ANGLT1 targets), so the trust PR and the project-setup PR
+  each waited on the other. The scaffold now writes `_dependencies.R`
+  (testthat, dctools, and targets with `targets = TRUE`), the two data-zone
+  notes and a first test (`tests/testthat/test-data-zones.R`) before
+  `renv::init()`, which now runs after `_targets.R` is written so its
+  snapshot sees targets. It warns when the lockfile still lacks one of them.
+
 # dctools 0.3.2
 
 * **`create_project(git = TRUE)` commits the scaffold on `main`.** libgit2

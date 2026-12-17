@@ -47,7 +47,12 @@ make_file_dirs <- function(
 #'   `.gitignore`, an initialised `renv` project (lockfile, which records the R
 #'   version, and a guarded activation `.Rprofile`), `<name>.Rproj`, a README
 #'   stub, the `memos/` state stack, `contracts/requirements.yml` declaring
-#'   `docs/sap/sap.qmd` as a decision document, a content-free placeholder
+#'   `docs/sap/sap.qmd` as a decision document, the two data-zone notes
+#'   (`data/raw/README.md`, `data/processed/README.md`), a `_dependencies.R`
+#'   declaring testthat, dctools and (with `targets = TRUE`) targets so the
+#'   lockfile records them, a first test (`tests/testthat/test-data-zones.R`),
+#'   so the first commit passes the trust setup's tests check on its own,
+#'   a content-free placeholder
 #'   at that path when none exists (no headings or guidance, which are the
 #'   `project-setup` skill's template; one open item, so a release blocks
 #'   until the plan is written; a `dctools-sap-placeholder` marker comment
@@ -107,8 +112,7 @@ create_project <- function(
 .create_analysis_project <- function(name, dest, targets, git) {
   make_file_dirs(dest) # code/ data/ output/ docs/ tests/ skeleton + scratch/
   .write_analysis_gitignore(dest) # PHI-aware; overwrites the scratch-only stub
-  .init_renv(dest)
-  .write_rprofile(dest) # overwrites renv::init()'s own .Rprofile with our guarded line
+  .write_zone_notes(dest)
   .write_rproj(dest, name)
   .write_analysis_readme(dest, name)
   .write_state_stack(dest)
@@ -116,7 +120,106 @@ create_project <- function(
   if (isTRUE(targets)) {
     .write_targets_stub(dest)
   }
+  .write_dependencies(dest, targets)
+  .write_first_test(dest)
+  # renv::init() snapshots only the packages it sees code use, so it runs
+  # after every file that declares one. The first commit on main is what the
+  # trust setup's tests check restores; a lockfile without these packages
+  # fails that check before any project work can merge.
+  .init_renv(dest)
+  .write_rprofile(dest) # overwrites renv::init()'s own .Rprofile with our guarded line
+  .warn_unlocked(dest, .declared_packages(targets))
   if (isTRUE(git)) .git_init(dest)
+}
+
+.declared_packages <- function(targets) {
+  c("testthat", "dctools", if (isTRUE(targets)) "targets")
+}
+
+# testthat and dctools are never called from project code, so renv's implicit
+# snapshot cannot see them; this file is how it does.
+.write_dependencies <- function(dest, targets) {
+  writeLines(
+    c(
+      "# Declares packages renv's implicit snapshot cannot see from the code alone.",
+      "# Never sourced. testthat runs the suite in tests/testthat/; dctools runs the",
+      "# pipeline and verifies releases.",
+      paste0("library(", .declared_packages(targets), ")")
+    ),
+    fs::path(dest, "_dependencies.R")
+  )
+}
+
+.write_zone_notes <- function(dest) {
+  notes <- list(
+    raw = c(
+      "# data/raw/",
+      "",
+      "Untouched source extracts. Read-only; nothing here is committed except this note. Results meant",
+      "for a paper go in `output/`; the guards check everything outside `data/raw/` and",
+      "`data/processed/` as publishable."
+    ),
+    processed = c(
+      "# data/processed/",
+      "",
+      "Processed data that is not publishable: cleaned extracts, analysis datasets, anything row-level.",
+      "Nothing in this folder is committed except this note. Results meant for a paper go in `output/`;",
+      "the guards check everything outside `data/raw/` and `data/processed/` as publishable."
+    )
+  )
+  for (zone in names(notes)) {
+    note <- fs::path(dest, "data", zone, "README.md")
+    if (!fs::file_exists(note)) writeLines(notes[[zone]], note)
+  }
+}
+
+# testthat aborts on a tests/testthat/ with no test files, so the project
+# starts with one that guards what matters most from day one.
+.write_first_test <- function(dest) {
+  test <- fs::path(dest, "tests", "testthat", "test-data-zones.R")
+  if (fs::file_exists(test)) {
+    return(invisible(NULL))
+  }
+  writeLines(
+    c(
+      "# The data zones hold individual-level data; .gitignore is what keeps their",
+      "# contents out of commits.",
+      "ignored <- function(path) {",
+      "  root <- testthat::test_path(\"..\", \"..\")",
+      "  status <- system2(\"git\", c(\"-C\", root, \"check-ignore\", \"-q\", path))",
+      "  identical(status, 0L)",
+      "}",
+      "",
+      "test_that(\"files in the data zones are ignored\", {",
+      "  expect_true(ignored(\"data/raw/extract.csv\"))",
+      "  expect_true(ignored(\"data/processed/analysis.rds\"))",
+      "})",
+      "",
+      "test_that(\"the zone notes stay committable\", {",
+      "  expect_false(ignored(\"data/raw/README.md\"))",
+      "  expect_false(ignored(\"data/processed/README.md\"))",
+      "})"
+    ),
+    test
+  )
+}
+
+.warn_unlocked <- function(dest, packages) {
+  lockfile <- fs::path(dest, "renv.lock")
+  if (!fs::file_exists(lockfile) || !requireNamespace("renv", quietly = TRUE)) {
+    return(invisible(NULL))
+  }
+  locked <- names(renv::lockfile_read(lockfile)$Packages)
+  missing <- setdiff(packages, locked)
+  if (length(missing) > 0L) {
+    cli::cli_alert_warning(paste0(
+      "{.file renv.lock} lacks {.pkg {missing}}, so the trust setup's tests ",
+      "check will fail. Install {cli::qty(missing)}{?it/them} into the project ",
+      "(dctools: {.code renv::install(\"imbroglio-dc/dctools\")}), then run ",
+      "{.code renv::snapshot()}."
+    ))
+  }
+  invisible(missing)
 }
 
 .create_package_project <- function(name, dest, git) {
