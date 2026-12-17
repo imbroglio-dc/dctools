@@ -112,6 +112,67 @@ test_that("create_project(type = 'analysis') initialises renv, whose lockfile pi
   expect_identical(lock$R$Version, as.character(getRversion()))
 })
 
+test_that("the scaffold carries what the trust tests check needs", {
+  parent <- withr::local_tempdir()
+  dest <- create_project(
+    "ciproj",
+    path = parent,
+    type = "analysis",
+    targets = TRUE,
+    git = FALSE
+  )
+  deps <- readLines(file.path(dest, "_dependencies.R"))
+  for (pkg in c("testthat", "dctools", "targets")) {
+    expect_true(paste0("library(", pkg, ")") %in% deps)
+  }
+  expect_true(file.exists(file.path(dest, "data", "raw", "README.md")))
+  expect_true(file.exists(file.path(dest, "data", "processed", "README.md")))
+  first_test <- file.path(dest, "tests", "testthat", "test-data-zones.R")
+  expect_true(is.expression(parse(first_test)))
+
+  # The lockfile is what CI restores: sepsis_burn and ANGLT1 both deadlocked
+  # their first PRs on a lock without testthat, and ANGLT1's without targets.
+  skip_if_not_installed("renv")
+  for (pkg in c("testthat", "dctools", "targets")) {
+    skip_if_not_installed(pkg)
+  }
+  locked <- names(renv::lockfile_read(file.path(dest, "renv.lock"))$Packages)
+  expect_true(all(c("testthat", "dctools", "targets") %in% locked))
+})
+
+test_that("without targets, _dependencies.R declares only testthat and dctools", {
+  parent <- withr::local_tempdir()
+  dest <- create_project(
+    "notproj",
+    path = parent,
+    type = "analysis",
+    git = FALSE
+  )
+  deps <- readLines(file.path(dest, "_dependencies.R"))
+  expect_false("library(targets)" %in% deps)
+  expect_true("library(testthat)" %in% deps)
+})
+
+test_that("the first test passes in a git-initialised scaffold", {
+  skip_if(Sys.which("git") == "", "git not available")
+  parent <- withr::local_tempdir()
+  dest <- create_project(
+    "ztproj",
+    path = parent,
+    type = "analysis",
+    git = FALSE
+  )
+  system2("git", c("-C", dest, "init", "-q"))
+  res <- as.data.frame(testthat::test_dir(
+    file.path(dest, "tests", "testthat"),
+    reporter = "silent",
+    stop_on_failure = FALSE
+  ))
+  expect_identical(sum(res$failed), 0L)
+  expect_false(any(res$error))
+  expect_gt(sum(res$nb), 0L)
+})
+
 test_that("create_project(type = 'analysis', targets = TRUE) writes a pipeline stub", {
   parent <- withr::local_tempdir()
   dest <- create_project(

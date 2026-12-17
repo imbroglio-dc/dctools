@@ -21,7 +21,8 @@ create_project(
 
 \item{targets}{Logical; for analysis projects, scaffold a \verb{_targets.R} stub.}
 
-\item{git}{Logical; initialise a fresh git repository (default \code{TRUE}).}
+\item{git}{Logical; initialise a fresh git repository with the scaffold as
+its first commit, on branch \code{main} (default \code{TRUE}).}
 }
 \value{
 The created project path, invisibly.
@@ -34,7 +35,12 @@ Creates a project of one of two archetypes:
 \code{.gitignore}, an initialised \code{renv} project (lockfile, which records the R
 version, and a guarded activation \code{.Rprofile}), \verb{<name>.Rproj}, a README
 stub, the \verb{memos/} state stack, \code{contracts/requirements.yml} declaring
-\code{docs/sap/sap.qmd} as a decision document, a content-free placeholder
+\code{docs/sap/sap.qmd} as a decision document, the two data-zone notes
+(\code{data/raw/README.md}, \code{data/processed/README.md}), a \verb{_dependencies.R}
+declaring testthat, dctools and (with \code{targets = TRUE}) targets so the
+lockfile records them, a first test (\code{tests/testthat/test-data-zones.R}),
+so the first commit passes the trust setup's tests check on its own,
+a content-free placeholder
 at that path when none exists (no headings or guidance, which are the
 \code{project-setup} skill's template; one open item, so a release blocks
 until the plan is written; a \code{dctools-sap-placeholder} marker comment
