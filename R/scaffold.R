@@ -21,11 +21,16 @@ make_file_dirs <- function(
   extra = NULL
 ) {
   subtrees <- c(
-    if (code) c("code/functions", "code/analysis"),
+    if (code) c("code/functions", "code/workbooks"),
     if (data) c("data/raw", "data/processed", "data/metadata"),
-    if (output) c("output/tables", "output/figures", "output/models"),
-    if (docs) "docs",
-    if (tests) "tests/testthat",
+    if (output) {
+      paste0(
+        "output/",
+        c("tables", "figures", "reports", "workbooks", "runs")
+      )
+    },
+    if (docs) c("docs/references", "docs/reports"),
+    if (tests) "tests/testthat/fixtures",
     extra
   )
   for (d in subtrees) {
@@ -46,7 +51,8 @@ make_file_dirs <- function(
 #'   [make_file_dirs()] and writes the project mechanics directly (a PHI-aware
 #'   `.gitignore`, an initialised `renv` project (lockfile, which records the R
 #'   version, and a guarded activation `.Rprofile`), `<name>.Rproj`, a README
-#'   stub, the `memos/` state stack, `contracts/requirements.yml` declaring
+#'   stub, a `_quarto.yml` in `docs/reports/` and `code/workbooks/` that sends
+#'   renders to `output/`, `contracts/requirements.yml` declaring
 #'   `docs/sap/sap.qmd` as a decision document, the two data-zone notes
 #'   (`data/raw/README.md`, `data/processed/README.md`), a `_dependencies.R`
 #'   declaring testthat, dctools and (with `targets = TRUE`) targets so the
@@ -115,7 +121,7 @@ create_project <- function(
   .write_zone_notes(dest)
   .write_rproj(dest, name)
   .write_analysis_readme(dest, name)
-  .write_state_stack(dest)
+  .write_quarto_projects(dest)
   .write_requirements_stub(dest)
   if (isTRUE(targets)) {
     .write_targets_stub(dest)
@@ -246,20 +252,23 @@ create_project <- function(
   })
 }
 
-#' @keywords internal
-#' @noRd
-.write_state_stack <- function(dest) {
-  # Directory + pure-mechanical stub only. The *content* template
-  # (memos/decisions.md seed) is biostat-owned and dropped in by the
-  # project-setup skill, same as its README.md orientation content and
-  # STATUS.md - one home per fact, not duplicated here. No
-  # workflow-feedback.md: tooling/capability feedback belongs in the repo
-  # that owns the capability being given feedback about, not in every
-  # scaffolded analysis project (see create_project() docs).
-  memos <- fs::path(dest, "memos")
-  fs::dir_create(memos)
-  keep <- fs::path(memos, ".gitkeep")
-  if (!fs::file_exists(keep)) fs::file_create(keep)
+# Each folder of Quarto documents is a small project whose renders go to the
+# git-ignored output/. tarchetypes::tar_quarto() finds a project's output
+# folder; for a single document it only looks beside the source.
+.write_quarto_projects <- function(dest) {
+  folders <- c("docs/reports" = "reports", "code/workbooks" = "workbooks")
+  for (folder in names(folders)) {
+    writeLines(
+      c(
+        "project:",
+        paste0("  output-dir: ../../output/", folders[[folder]]),
+        "format:",
+        "  html:",
+        "    embed-resources: true"
+      ),
+      fs::path(dest, folder, "_quarto.yml")
+    )
+  }
 }
 
 .init_renv <- function(dest) {
@@ -314,15 +323,28 @@ create_project <- function(
       "## Layout",
       "",
       "```",
-      "code/functions/   pure, documented, reusable functions (no library() calls)",
-      "code/analysis/    scripts or _targets.R that orchestrate the functions",
-      "data/raw/         read-only raw inputs (git-ignored - PHI)",
-      "data/processed/   derived analysis datasets (git-ignored); processed means it went",
-      "                   through some pipeline step, NOT that it is de-identified",
-      "data/metadata/    publishable, paper-shaped codebooks / dictionaries (versioned)",
-      "output/           tables, figures, models (git-ignored; markers kept)",
-      "docs/             rendered deliverables (reports, slides) - versioned",
-      "tests/testthat/   tests, run with testthat::test_dir(\"tests/testthat\")",
+      "_targets.R        the pipeline, from data pull to report",
+      "code/             works on the data",
+      "  functions/      all R code the pipeline runs (no library() calls)",
+      "  workbooks/      decision workbooks, one per dataset: how it is cleaned and why",
+      "  pipeline/       the script that runs the pipeline",
+      "  contracts/      the script that writes the computation lock",
+      "data/",
+      "  raw/            untouched extracts and restricted documents (git-ignored - PHI)",
+      "  processed/      derived datasets, and patient-level examples in <dataset>/review/",
+      "                  (git-ignored); processed does NOT mean de-identified",
+      "  metadata/       publishable codebooks, code lists and notes about one dataset",
+      "docs/             explains the analysis, computes nothing",
+      "  sap/            the statistical analysis plan",
+      "  references/     protocol, meeting notes and other project-wide documents",
+      "  reports/        report, manuscript and slide sources",
+      "output/           everything generated (git-ignored): tables, figures, rendered",
+      "                  reports and workbooks, run records",
+      "evidence/         frozen copies of released results (committed)",
+      "contracts/        release requirements and the computation lock",
+      "tests/testthat/   tests, with synthetic data in fixtures/; run them with",
+      "                  testthat::test_dir(\"tests/testthat\")",
+      "scratch/          throwaway work (git-ignored)",
       "```",
       "",
       "## Reproducibility",
@@ -379,7 +401,7 @@ create_project <- function(
       "/*.Rcheck/",
       "",
       "# --- Quarto / RMarkdown ---",
-      "/.quarto/",
+      ".quarto/",
       "*_cache/",
       "*_files/",
       "*.knit.md",
@@ -437,10 +459,6 @@ create_project <- function(
       "output/**/*",
       "!output/**/",
       "!output/**/.gitkeep",
-      "# but DO version rendered deliverables placed under docs/",
-      "!docs/**/*.pdf",
-      "!docs/**/*.html",
-      "!docs/**/*.docx",
       "",
       "# --- Logs / temp ---",
       "*.log",

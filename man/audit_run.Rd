@@ -80,7 +80,7 @@ it) next to the ledger.
 }
 \examples{
 \dontrun{
-audit_run("docs/runs/20261020-093000.json")
+audit_run("output/runs/20261020-093000.json")
 }
 }
 \seealso{

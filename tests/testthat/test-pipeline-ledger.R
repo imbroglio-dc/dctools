@@ -48,8 +48,8 @@ test_that("a ledgered run prints the audit block and exits 3 when only C9 fails"
     expect_true(check %in% lines, info = res$stdout)
   }
   expect_true("verdict: FAIL" %in% lines)
-  expect_match(res$stdout, "ledger: docs/runs/[0-9]{8}-[0-9]{6}\\.json")
-  runs <- list.files(file.path(proj, "docs", "runs"))
+  expect_match(res$stdout, "ledger: output/runs/[0-9]{8}-[0-9]{6}\\.json")
+  runs <- list.files(file.path(proj, "output", "runs"))
   expect_length(grep("\\.json$", runs), 1L)
   expect_length(grep("[0-9]\\.md$", runs), 1L)
   expect_length(grep("\\.provenance\\.md$", runs), 1L)
@@ -70,7 +70,7 @@ test_that("a dirty working tree is refused before the pipeline runs", {
 
 test_that(".check_ledger_config fills defaults and rejects unknown elements", {
   cfg <- .check_ledger_config(list(reportable = "x"))
-  expect_identical(cfg$dir, "docs/runs")
+  expect_identical(cfg$dir, "output/runs")
   expect_identical(cfg$reportable, "x")
   expect_error(
     .check_ledger_config(list(nope = 1)),
@@ -186,7 +186,7 @@ test_that("a ledgered run lists the decisions not yet decided, and does not fail
     info = res$stdout
   )
   ledger <- jsonlite::read_json(
-    list.files(file.path(proj, "docs", "runs"), "\\.json$", full.names = TRUE)
+    list.files(file.path(proj, "output", "runs"), "\\.json$", full.names = TRUE)
   )
   expect_identical(ledger$undecided[[1]]$decision_id, "trim_bounds")
   expect_identical(ledger$undecided[[1]]$status, "proposed")

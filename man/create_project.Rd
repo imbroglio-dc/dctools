@@ -34,7 +34,8 @@ Creates a project of one of two archetypes:
 \code{\link[=make_file_dirs]{make_file_dirs()}} and writes the project mechanics directly (a PHI-aware
 \code{.gitignore}, an initialised \code{renv} project (lockfile, which records the R
 version, and a guarded activation \code{.Rprofile}), \verb{<name>.Rproj}, a README
-stub, the \verb{memos/} state stack, \code{contracts/requirements.yml} declaring
+stub, a \verb{_quarto.yml} in \verb{docs/reports/} and \verb{code/workbooks/} that sends
+renders to \verb{output/}, \code{contracts/requirements.yml} declaring
 \code{docs/sap/sap.qmd} as a decision document, the two data-zone notes
 (\code{data/raw/README.md}, \code{data/processed/README.md}), a \verb{_dependencies.R}
 declaring testthat, dctools and (with \code{targets = TRUE}) targets so the

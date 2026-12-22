@@ -751,7 +751,7 @@
 #' @seealso [write_run_ledger()], [run_targets_safe()].
 #' @examples
 #' \dontrun{
-#' audit_run("docs/runs/20261020-093000.json")
+#' audit_run("output/runs/20261020-093000.json")
 #' }
 #' @export
 audit_run <- function(ledger_path, store = NULL, script = NULL, repo = ".") {
