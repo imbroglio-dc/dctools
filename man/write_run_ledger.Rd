@@ -23,7 +23,7 @@ write_run_ledger(
 )
 }
 \arguments{
-\item{path}{Directory the ledger is written to (e.g. \code{"docs/runs"});
+\item{path}{Directory the ledger is written to (e.g. \code{"output/runs"});
 ignored by the clean-tree check.}
 
 \item{run_id}{The run id (\code{YYYYMMDD-HHMMSS}).}
@@ -113,7 +113,7 @@ cannot reach the pipeline, and is an open item at release.
 }
 \examples{
 \dontrun{
-write_run_ledger("docs/runs", "20261020-093000",
+write_run_ledger("output/runs", "20261020-093000",
                  reportable = c("eb_run_status", "eb_evidence_prep"),
                  documents = c("docs/sap/sap.qmd", "workbooks/clinical.qmd"))
 }

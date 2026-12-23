@@ -55,7 +55,7 @@ store that run produced.
 }
 \examples{
 \dontrun{
-export_run_evidence("docs/runs/20261020-093000.json",
+export_run_evidence("output/runs/20261020-093000.json",
                     "evidence/runs/20261020-093000")
 }
 }

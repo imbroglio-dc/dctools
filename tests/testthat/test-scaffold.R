@@ -16,12 +16,31 @@ test_that("make_file_dirs honours the extra argument and is idempotent", {
   expect_no_error(make_file_dirs(root)) # second run must not fail
 })
 
-test_that(".write_state_stack scaffolds memos/ only, no per-project feedback log", {
-  root <- withr::local_tempdir()
-  dctools:::.write_state_stack(root)
-  expect_true(dir.exists(file.path(root, "memos")))
-  expect_true(file.exists(file.path(root, "memos", ".gitkeep")))
-  expect_false(file.exists(file.path(root, "workflow-feedback.md")))
+test_that("Quarto folders render into the git-ignored output/", {
+  skip_if_not_installed("yaml")
+  parent <- withr::local_tempdir()
+  dest <- create_project("qproj", path = parent, type = "analysis", git = FALSE)
+  folders <- c("docs/reports" = "reports", "code/workbooks" = "workbooks")
+  for (folder in names(folders)) {
+    cfg <- yaml::read_yaml(file.path(dest, folder, "_quarto.yml"))
+    out <- file.path(dest, folder, cfg$project$`output-dir`)
+    expect_identical(
+      normalizePath(out),
+      normalizePath(file.path(dest, "output", folders[[folder]]))
+    )
+  }
+
+  skip_if(Sys.which("git") == "", "git not available")
+  system2("git", c("-C", dest, "init", "-q"))
+  ignored <- function(p) {
+    system2("git", c("-C", dest, "check-ignore", "-q", p)) == 0
+  }
+  # Run records are private: their digests can give away small counts.
+  expect_true(ignored("output/runs/20260101-000000.json"))
+  expect_true(ignored("output/reports/main.html"))
+  # A render's cache must not dirty the tree a release run needs clean.
+  expect_true(ignored("docs/reports/.quarto/index"))
+  expect_false(ignored("docs/reports/main.qmd"))
 })
 
 test_that("analysis .gitignore keeps a README in each private data zone", {
@@ -79,8 +98,20 @@ test_that("create_project(type = 'analysis') scaffolds offline, no network clone
   # or an LLM session was ever involved
   expect_match(readme, paste0("R version: `", getRversion(), "`"), fixed = TRUE)
 
-  # State stack: memos/
-  expect_true(dir.exists(file.path(dest, "memos")))
+  for (dir in c(
+    "code/workbooks",
+    "docs/references",
+    "docs/reports",
+    "output/runs",
+    "tests/testthat/fixtures"
+  )) {
+    expect_true(dir.exists(file.path(dest, dir)), info = dir)
+  }
+  # Retired folders nothing used, and feedback logs live with the capability
+  for (gone in c("code/analysis", "memos", "output/models")) {
+    expect_false(dir.exists(file.path(dest, gone)), info = gone)
+  }
+  expect_false(file.exists(file.path(dest, "workflow-feedback.md")))
 
   # Old-world content is gone (Gap 2): the router + kernel own these now
   expect_false(dir.exists(file.path(dest, ".claude")))

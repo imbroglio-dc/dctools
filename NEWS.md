@@ -1,3 +1,19 @@
+# dctools 0.3.4
+
+* **`create_project(type = "analysis")` writes a simpler layout.** `code/`
+  works on the data, `docs/` explains the analysis, and `output/` holds
+  everything generated. New: `code/workbooks/`, `docs/references/`,
+  `docs/reports/`, `tests/testthat/fixtures/`, and `output/reports/`,
+  `output/workbooks/` and `output/runs/`. Gone: `code/analysis/`, `memos/` and
+  `output/models/`, which nothing used. A `_quarto.yml` in `docs/reports/` and
+  `code/workbooks/` sends renders to `output/`. Existing projects are not
+  changed.
+* **The run ledger's default folder is `output/runs/`, not `docs/runs/`.** Run
+  records are private, and the scaffold's `.gitignore` covers `output/` but
+  never covered `docs/runs/`. A runner that sets `dir` is unaffected; one that
+  relies on the default should move its earlier ledgers, which later runs read
+  to find where a reused target was built.
+
 # dctools 0.3.3
 
 * **`create_project(type = "analysis")` commits a `main` that passes the trust

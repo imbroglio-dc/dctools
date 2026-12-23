@@ -529,7 +529,7 @@
 #'   `document`, `line`, `status`). It does not fail the audit: such a chunk
 #'   cannot reach the pipeline, and is an open item at release.
 #'
-#' @param path Directory the ledger is written to (e.g. `"docs/runs"`);
+#' @param path Directory the ledger is written to (e.g. `"output/runs"`);
 #'   ignored by the clean-tree check.
 #' @param run_id The run id (`YYYYMMDD-HHMMSS`).
 #' @param reportable Names of targets whose values are dctools reports to
@@ -563,7 +563,7 @@
 #' @seealso [audit_run()], [run_targets_safe()].
 #' @examples
 #' \dontrun{
-#' write_run_ledger("docs/runs", "20261020-093000",
+#' write_run_ledger("output/runs", "20261020-093000",
 #'                  reportable = c("eb_run_status", "eb_evidence_prep"),
 #'                  documents = c("docs/sap/sap.qmd", "workbooks/clinical.qmd"))
 #' }
