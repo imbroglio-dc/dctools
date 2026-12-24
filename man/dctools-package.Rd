@@ -12,7 +12,6 @@ A personal toolkit of repeated-task helpers for prediction- and causal-inference
 Useful links:
 \itemize{
   \item \url{https://github.com/imbroglio-dc/dctools}
-  \item \url{https://imbroglio-dc.github.io/dctools/}
   \item Report bugs at \url{https://github.com/imbroglio-dc/dctools/issues}
 }
 

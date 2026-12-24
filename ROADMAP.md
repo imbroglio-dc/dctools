@@ -23,7 +23,7 @@ for large data; base R where it keeps dependencies low.
 - [x] `describe_cohort()` — one-call structured QC report (diff across data refreshes)
 - [ ] `validate_schema(data, spec)` — codebook-driven: columns + types + ranges + key uniqueness
 - [ ] `check_duplicate_cols(data)` — identical content under a different name
-- [x] `join_audit(left, right, by, relationship)` — strict-join wrapper (declares `relationship`/`unmatched`/`na_matches`, `na_matches` default `"never"`; `type` = left/inner/right/full) + before/after row-count and match-rate audit trail (attached as `attr(., "join_audit")`), warns on row inflation; home skill: `data-qc` (references/cohort.md §2; external-mining ledger #1)
+- [x] `audit_join(left, right, by, relationship)` — strict-join wrapper (declares `relationship`/`unmatched`/`na_matches`, `na_matches` default `"never"`; `type` = left/inner/right/full) + before/after row-count and match-rate audit trail (attached as `attr(., "join_audit")`), warns on row inflation; home skill: `data-qc` (references/cohort.md §2; external-mining ledger #1)
 - [ ] `check_id_consistency(data, id, time)` — panel: ragged IDs, dup (id,time), gaps, non-monotonic
 - [ ] `check_dates(data)` — implausible/future dates, end-before-start, DOB/age mismatch
 
@@ -46,7 +46,7 @@ for large data; base R where it keeps dependencies low.
 - [ ] `build_recipe_skeleton()` — tidymodels/recipes starting point from a codebook
 
 ## 7. Diagnostics & reporting
-- [x] `theme_dc()`, `tbl1()`, `suppress_small_cells()`
+- [x] `theme_dc()`, `create_table1()`, `suppress_small_cells()`
 - [ ] `plot_roc()`, `plot_calibration()`, `plot_decision_curve()`, `plot_forest()` (generalize panel_diagnostics.R)
 - [ ] `safe_write(x, path)` — refuse to write individual-level data outside data/; auto-suppress small cells
 
@@ -56,7 +56,7 @@ for large data; base R where it keeps dependencies low.
 - [ ] `tar_template()` helpers — common targets patterns (map-over-outcomes, CV branching)
 - [x] `compare_targets(results, targets, tolerances)` — replication-target verification: per-target diff vs documented tolerance, PASS/FAIL/UNMATCHED table; kind-based tolerances (integers exact, estimates < 0.01, SEs < 0.05, percentages < 0.1, p-values by significance level), per-row override, named-vector or data-frame results. Home skill: `estimation-diagnostics` (references/replication.md; external-mining ledger #22). The `audit-reproducibility` skill consumes the same comparison for manuscript claims (#23)
 - [x] `write_run_ledger()` / `audit_run()` / `stamp_record()` + the disclosure-safe report (`create_report()`, `record_count()`, ...) — mechanical audit of a targets run: every reported number traced to committed code, hashed inputs and an up-to-date store (checks C1-C9), with a one-page verdict and a provenance page. Spec: `memos/specs/2026-10-20-run-ledger-design.md`. First consumer: sepsis_burn
-- [x] Decided settings: `decision_args()`, `decision_links()`, `decision_summary()`, `read_open_items()`, `apply_rule()`; computation lock schema 2 (document settings, symbol classes, unsupplied defaults, function hashes, namespacing, coverage, the grouped review table); the release inventory read from the decision documents, lock coverage and `plan-v*` blockers and the changes-since-plan section. Spec: biostat-support `docs/superpowers/specs/2026-11-24-decided-settings-design.md`. Home skills: `decision-workbook`, `analysis-workflow`
+- [x] Decided settings: `read_decision_args()`, `derive_decision_links()`, `summarize_decisions()`, `read_open_items()`, `apply_rule()`; computation lock schema 2 (document settings, symbol classes, unsupplied defaults, function hashes, namespacing, coverage, the grouped review table); the release inventory read from the decision documents, lock coverage and `plan-v*` blockers and the changes-since-plan section. Spec: biostat-support `docs/superpowers/specs/2026-11-24-decided-settings-design.md`. Home skills: `decision-workbook`, `analysis-workflow`
 - [ ] Report target check — for a Quarto deliverable, confirm every inline expression reads a target the pipeline validates (and list literal numbers typed into prose for review); paired with pipeline validation that each output target is produced according to the spec. Replaces the retired render check; see `memos/decisions.md` 2026-11-25. Home skill: `analysis-workflow`. Needed soon, not yet scheduled
 
 ## 9. Model assumptions & diagnostics (regression / GLM)

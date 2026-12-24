@@ -44,17 +44,17 @@ doc_lock_script <- function(
     "  tar_target(clinical_workbook, \"workbooks/clinical.qmd\", format = \"file\"),",
     "  tar_target(sap, \"docs/sap/sap.qmd\", format = \"file\"),",
     "  tar_target(raw_clinical, data.frame(creat = c(88.4, 176.8), egfr = c(50, 70))),",
-    "  tar_target(creatinine_units_args, dctools::decision_args(clinical_workbook, \"creatinine_units\")),",
-    "  tar_target(one_row_per_patient_args, dctools::decision_args(clinical_workbook, \"one_row_per_patient\")),",
+    "  tar_target(creatinine_units_args, dctools::read_decision_args(clinical_workbook, \"creatinine_units\")),",
+    "  tar_target(one_row_per_patient_args, dctools::read_decision_args(clinical_workbook, \"one_row_per_patient\")),",
     "  tar_target(creat_mgdl, dctools::apply_rule(creatinine_units, raw_clinical, creatinine_units_args),",
     "    description = \"decision: creatinine_units\"),",
     sprintf(
       "  tar_target(ckd, flag_ckd(creat_mgdl, cutoff = egfr_cutoff), description = \"%s\"),",
       ckd_description
     ),
-    "  tar_target(primary_model_args, dctools::decision_args(sap, \"primary_model\")),",
+    "  tar_target(primary_model_args, dctools::read_decision_args(sap, \"primary_model\")),",
     "  tar_target(fit, fit_primary(ckd, settings = primary_model_args)),",
-    "  tar_target(sensitivity_grid_args, dctools::decision_args(sap, \"sensitivity_grid\")),",
+    "  tar_target(sensitivity_grid_args, dctools::read_decision_args(sap, \"sensitivity_grid\")),",
     "  tar_target(grid_cell, seq_along(sensitivity_grid_args$grid)),",
     "  tar_target(grid_fits, fit_grid_cell(ckd, settings = sensitivity_grid_args, cell = grid_cell),",
     "    pattern = map(grid_cell))",
@@ -169,7 +169,7 @@ test_that("schema 2 resolves decision chunks and derives links and coverage", {
 
   args <- entries_of(lock, "creatinine_units", "creatinine_units_args")[[1]]
   expect_identical(args$role, "args")
-  expect_identical(args$call, "dctools::decision_args")
+  expect_identical(args$call, "dctools::read_decision_args")
   expect_identical(
     args$decision[c(
       "document",
@@ -267,7 +267,7 @@ test_that("a global passed to a linked target is unresolved with its value (AUD-
   skip_doc_lock()
   proj <- doc_lock_fixture()
   links <- rbind(
-    decision_links(script = "_targets.R", repo = proj),
+    derive_decision_links(script = "_targets.R", repo = proj),
     data.frame(
       decision_id = "secondary_model",
       decision_status = "open",
@@ -509,7 +509,7 @@ test_that("a cited label with no link to the target is unlinked; with one it is 
     "decision: creatinine_units",
     links = function(proj) {
       rbind(
-        decision_links(script = "_targets.R", repo = proj),
+        derive_decision_links(script = "_targets.R", repo = proj),
         data.frame(
           decision_id = "creatinine_units",
           decision_status = "decided",
@@ -560,7 +560,7 @@ test_that("a schema 1 lock is read and compared against schema 2", {
       target = "creatinine_units_args",
       role = "args",
       location = list(file = "_targets.R", line = 10L),
-      call = "dctools::decision_args",
+      call = "dctools::read_decision_args",
       call_status = "supported",
       expression = NULL,
       arguments = list(
@@ -840,8 +840,8 @@ test_that("unprefixed calls are listed: per function, and unresolved in a comman
   )
   edit_file(
     file.path(proj, "_targets.R"),
-    "tar_target(primary_model_args, dctools::decision_args(sap, \"primary_model\"))",
-    "tar_target(primary_model_args, decision_args(sap, \"primary_model\"))"
+    "tar_target(primary_model_args, dctools::read_decision_args(sap, \"primary_model\"))",
+    "tar_target(primary_model_args, read_decision_args(sap, \"primary_model\"))"
   )
   doc_lock_commit(proj)
   lock <- computation_lock(script = "_targets.R", repo = proj)
@@ -858,7 +858,7 @@ test_that("unprefixed calls are listed: per function, and unresolved in a comman
       "",
       "name"
     ),
-    "decision_args()"
+    "read_decision_args()"
   )
   table <- lock_review_table(lock, repo = proj)
   expect_true(any(grepl(

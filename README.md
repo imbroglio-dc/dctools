@@ -24,8 +24,8 @@ pak::pak("imbroglio-dc/helpers")
 | **Packages & environment** | `read_packages()`, `load_packages()`, `configure_parallel()` |
 | **Data validation** | `assert_columns()`, `check_unique_id()`, `flag_out_of_range()` |
 | **PHI-safe output** | `suppress_small_cells()` |
-| **Clinical formulas** | `ckd_epi_2021()` |
-| **Visualization & tables** | `theme_dc()`, `tbl1()` |
+| **Clinical formulas** | `compute_egfr_ckd_epi_2021()` |
+| **Visualization & tables** | `theme_dc()`, `create_table1()` |
 
 ## Scaffolding a new project
 
