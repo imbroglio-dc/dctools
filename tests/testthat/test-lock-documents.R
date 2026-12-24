@@ -160,7 +160,7 @@ lock_change <- function(proj, edit, links = NULL) {
 test_that("schema 2 resolves decision chunks and derives links and coverage", {
   skip_doc_lock()
   proj <- doc_lock_fixture()
-  lock <- computation_lock(script = "_targets.R", repo = proj)
+  lock <- build_computation_lock(script = "_targets.R", repo = proj)
   expect_identical(lock$lock_schema_version, 2L)
   expect_identical(
     lock$documents,
@@ -275,7 +275,7 @@ test_that("a global passed to a linked target is unresolved with its value (AUD-
       role = "args"
     )
   )
-  lock <- computation_lock(links, script = "_targets.R", repo = proj)
+  lock <- build_computation_lock(links, script = "_targets.R", repo = proj)
   ckd <- entries_of(lock, "secondary_model", "ckd")
   expect_length(ckd, 1L)
   cutoff <- arg_named(ckd[[1]], "cutoff")
@@ -362,7 +362,7 @@ test_that("a chunk body with a call is unresolved in the lock", {
     "list(divisor = 88.4)",
     "list(divisor = quantile(x, 0.99))"
   )
-  lock <- computation_lock(script = "_targets.R", repo = proj)
+  lock <- build_computation_lock(script = "_targets.R", repo = proj)
   args <- entries_of(lock, "creatinine_units", "creatinine_units_args")[[1]]
   expect_length(args$arguments, 1L)
   expect_identical(args$arguments[[1]]$status, "unresolved")
@@ -378,7 +378,7 @@ test_that("a rule formal missing from the args is unresolved", {
     file.path(proj, "code", "functions", "rules.R")
   )
   doc_lock_commit(proj)
-  lock <- computation_lock(script = "_targets.R", repo = proj)
+  lock <- build_computation_lock(script = "_targets.R", repo = proj)
   digits <- arg_named(
     entries_of(lock, "creatinine_units", "creat_mgdl")[[1]],
     "digits"
@@ -397,7 +397,7 @@ test_that("a rule that does not exist, and a description cite, are coverage item
     file.path(proj, "code", "functions", "rules.R")
   )
   doc_lock_commit(proj)
-  lock <- computation_lock(script = "_targets.R", repo = proj)
+  lock <- build_computation_lock(script = "_targets.R", repo = proj)
   reasons <- vapply(
     entries_of(lock, "creatinine_units", role = "coverage"),
     `[[`,
@@ -405,7 +405,7 @@ test_that("a rule that does not exist, and a description cite, are coverage item
     "reason"
   )
   expect_identical(reasons, "rule creatinine_units is not a project function")
-  table <- lock_review_table(lock)
+  table <- format_lock_review(lock)
   expect_true(any(
     grepl("| secondary_model | ckd | _targets.R:", table, fixed = TRUE) &
       grepl("unlinked", table)
@@ -461,7 +461,7 @@ description_lock <- function(
   if (is.function(links)) {
     links <- links(proj)
   }
-  computation_lock(links, script = "_targets.R", repo = proj)
+  build_computation_lock(links, script = "_targets.R", repo = proj)
 }
 
 described <- function(lock, target) {
@@ -588,8 +588,8 @@ test_that("a schema 1 lock is read and compared against schema 2", {
   )
   old <- read_computation_lock(repo = proj)
   expect_identical(old$lock_schema_version, 1L)
-  table <- lock_review_table(
-    computation_lock(script = "_targets.R", repo = proj),
+  table <- format_lock_review(
+    build_computation_lock(script = "_targets.R", repo = proj),
     baseline = old
   )
   expect_true(any(grepl(
@@ -621,7 +621,7 @@ test_that("dynamic branching over a nested settings grid stays visible to the lo
   )
   expect_length(meta$children[[1]], 2L)
 
-  lock <- computation_lock(script = "_targets.R", repo = proj)
+  lock <- build_computation_lock(script = "_targets.R", repo = proj)
   applies <- entries_of(lock, "sensitivity_grid", "grid_fits")[[1]]
   expect_identical(applies$role, "applies")
   expect_identical(
@@ -710,7 +710,7 @@ rules_path <- function(proj) file.path(proj, "code", "functions", "rules.R")
 test_that("a linked target's functions are hashed transitively", {
   skip_doc_lock()
   proj <- hash_fixture()
-  lock <- computation_lock(script = "_targets.R", repo = proj)
+  lock <- build_computation_lock(script = "_targets.R", repo = proj)
   applies <- entries_of(lock, "creatinine_units", "creat_mgdl")[[1]]
   fns <- applies$functions
   expect_identical(
@@ -790,7 +790,7 @@ test_that("a function the lock relies on, defined twice, is an error", {
   )
   doc_lock_commit(proj)
   err <- expect_error(
-    computation_lock(script = "_targets.R", repo = proj),
+    build_computation_lock(script = "_targets.R", repo = proj),
     class = "dctools_lock_ambiguous_function"
   )
   expect_match(
@@ -809,7 +809,7 @@ test_that("a function the lock relies on, defined twice, is an error", {
   )
   doc_lock_commit(proj)
   err <- expect_error(
-    computation_lock(script = "_targets.R", repo = proj),
+    build_computation_lock(script = "_targets.R", repo = proj),
     class = "dctools_lock_ambiguous_function"
   )
   expect_match(
@@ -825,7 +825,10 @@ test_that("a function the lock relies on, defined twice, is an error", {
     file.path(proj, "renv", "activate.R")
   )
   doc_lock_commit(proj)
-  expect_type(computation_lock(script = "_targets.R", repo = proj), "list")
+  expect_type(
+    build_computation_lock(script = "_targets.R", repo = proj),
+    "list"
+  )
 })
 
 test_that("unprefixed calls are listed: per function, and unresolved in a command", {
@@ -844,7 +847,7 @@ test_that("unprefixed calls are listed: per function, and unresolved in a comman
     "tar_target(primary_model_args, read_decision_args(sap, \"primary_model\"))"
   )
   doc_lock_commit(proj)
-  lock <- computation_lock(script = "_targets.R", repo = proj)
+  lock <- build_computation_lock(script = "_targets.R", repo = proj)
   rule <- entries_of(lock, "creatinine_units", "creat_mgdl")[[1]]$functions[[1]]
   expect_identical(unclass(rule$unnamespaced), "filter")
   fit <- entries_of(lock, "primary_model", "fit")[[1]]
@@ -860,7 +863,7 @@ test_that("unprefixed calls are listed: per function, and unresolved in a comman
     ),
     "read_decision_args()"
   )
-  table <- lock_review_table(lock, repo = proj)
+  table <- format_lock_review(lock, repo = proj)
   expect_true(any(grepl(
     "| function creatinine_units | sha256 [0-9a-f]{12}; unnamespaced: filter | function |",
     table
@@ -876,7 +879,7 @@ test_that("a rule that no applying target depends on is a coverage item", {
     "dctools::apply_rule(to_mgdl, raw_clinical, creatinine_units_args)"
   )
   doc_lock_commit(proj)
-  lock <- computation_lock(script = "_targets.R", repo = proj)
+  lock <- build_computation_lock(script = "_targets.R", repo = proj)
   reasons <- vapply(
     entries_of(lock, "creatinine_units", role = "coverage"),
     `[[`,
@@ -902,8 +905,8 @@ test_that("the review table groups by document and shows hashes, coverage and re
     "list(divisor = 88.4)",
     "list(divisor = 1)"
   )
-  table <- lock_review_table(
-    computation_lock(script = "_targets.R", repo = proj),
+  table <- format_lock_review(
+    build_computation_lock(script = "_targets.R", repo = proj),
     baseline = baseline,
     repo = proj
   )
@@ -967,7 +970,7 @@ test_that("the S3 methods a generic dispatches to are hashed with it", {
   methods_r <- file.path(proj, "code", "functions", "methods.R")
   writeLines("format.creat_frame <- function(x, ...) 'creat'", methods_r)
   doc_lock_commit(proj)
-  lock <- computation_lock(script = "_targets.R", repo = proj)
+  lock <- build_computation_lock(script = "_targets.R", repo = proj)
   fns <- entries_of(lock, "creatinine_units", "creat_mgdl")[[1]]$functions
   expect_identical(
     vapply(fns, `[[`, "", "name"),
@@ -993,12 +996,12 @@ test_that("default-package functions passed by value and project globals are lis
     file.path(proj, "code", "functions", "constants.R")
   )
   doc_lock_commit(proj)
-  lock <- computation_lock(script = "_targets.R", repo = proj)
+  lock <- build_computation_lock(script = "_targets.R", repo = proj)
   fns <- entries_of(lock, "creatinine_units", "creat_mgdl")[[1]]$functions
   rule <- Filter(function(f) identical(f$name, "creatinine_units"), fns)[[1]]
   expect_identical(as.character(rule$unnamespaced), "median")
   expect_identical(as.character(rule$globals), "scale_factor")
-  table <- lock_review_table(lock, repo = proj)
+  table <- format_lock_review(lock, repo = proj)
   expect_true(any(grepl(
     "unnamespaced: median; reads globals: scale_factor",
     table,
@@ -1027,7 +1030,7 @@ test_that("a kind: counts chunk stops the lock, naming its document and line", {
   )
   doc_lock_commit(proj)
   err <- expect_error(
-    computation_lock(script = "_targets.R", repo = proj),
+    build_computation_lock(script = "_targets.R", repo = proj),
     class = "dctools_decision_options_error"
   )
   expect_match(
@@ -1039,7 +1042,7 @@ test_that("a kind: counts chunk stops the lock, naming its document and line", {
 test_that("given links add to the derived ones in the lock", {
   skip_doc_lock()
   proj <- doc_lock_fixture()
-  lock <- computation_lock(
+  lock <- build_computation_lock(
     links = data.frame(
       decision_id = c("creatinine_units", "creatinine_units"),
       decision_status = "decided",

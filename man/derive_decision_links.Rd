@@ -29,7 +29,7 @@ decision_links(
 A data frame with character columns \code{decision_id},
 \code{decision_status} (the chunk's \code{status}), \code{target} and \code{role}, sorted
 by decision, target and role, as \code{\link[=write_run_ledger]{write_run_ledger()}} and
-\code{\link[=computation_lock]{computation_lock()}} take. A label used by two decision chunks, within
+\code{\link[=build_computation_lock]{build_computation_lock()}} take. A label used by two decision chunks, within
 or across documents, is an error of class
 \code{dctools_decision_duplicate_error}; a decision chunk whose \verb{#|} options
 are not valid YAML is an error of class \code{dctools_decision_options_error}

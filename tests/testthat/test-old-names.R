@@ -5,6 +5,9 @@ test_that("each old name is the renamed function itself", {
   expect_identical(ckd_epi_2021, compute_egfr_ckd_epi_2021)
   expect_identical(tbl1, create_table1)
   expect_identical(join_audit, audit_join)
+  expect_identical(computation_lock, build_computation_lock)
+  expect_identical(lock_review_table, format_lock_review)
+  expect_identical(release_approval_template, draft_release_approval)
 })
 
 test_that("a target calling decision_args() by either name is an args target", {

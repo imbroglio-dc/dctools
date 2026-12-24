@@ -14,6 +14,9 @@
   | `compute_egfr_ckd_epi_2021()` | `ckd_epi_2021()` |
   | `create_table1()` | `tbl1()` |
   | `audit_join()` | `join_audit()` |
+  | `build_computation_lock()` | `computation_lock()` |
+  | `format_lock_review()` | `lock_review_table()` |
+  | `draft_release_approval()` | `release_approval_template()` |
 
   `theme_dc()` keeps its name, because ggplot2 themes are called `theme_*()`.
 

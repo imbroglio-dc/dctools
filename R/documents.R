@@ -829,7 +829,7 @@ decision_args <- read_decision_args
 #' @return A data frame with character columns `decision_id`,
 #'   `decision_status` (the chunk's `status`), `target` and `role`, sorted
 #'   by decision, target and role, as [write_run_ledger()] and
-#'   [computation_lock()] take. A label used by two decision chunks, within
+#'   [build_computation_lock()] take. A label used by two decision chunks, within
 #'   or across documents, is an error of class
 #'   `dctools_decision_duplicate_error`; a decision chunk whose `#|` options
 #'   are not valid YAML is an error of class `dctools_decision_options_error`
