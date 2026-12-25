@@ -29,12 +29,12 @@
 #'
 #' @param fn The rule function.
 #' @param data The data, passed as `fn`'s first argument.
-#' @param args The settings, typically from [decision_args()].
+#' @param args The settings, typically from [read_decision_args()].
 #' @return The value of `fn`.
 #' @section Errors: a bad `fn` or `args` is an error of class
 #'   `dctools_rule_error` and `dctools_rule_fn_error` or
 #'   `dctools_rule_args_error`; the message names formals, never values.
-#' @seealso [decision_args()].
+#' @seealso [read_decision_args()].
 #' @examples
 #' creatinine_units <- function(d, divisor) {
 #'   d$creat <- d$creat / divisor

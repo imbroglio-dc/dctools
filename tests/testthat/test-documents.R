@@ -84,24 +84,24 @@ test_that("literal lists accept nested literals and name what is not literal", {
   expect_identical(reason("c(a = 1)"), "a call to `c`")
 })
 
-# decision_args() ---------------------------------------------------------------------
+# read_decision_args() ---------------------------------------------------------------------
 
-test_that("decision_args() returns a decided chunk's settings", {
+test_that("read_decision_args() returns a decided chunk's settings", {
   skip_if_not_installed("yaml")
   expect_identical(
-    decision_args(fixture_doc("clinical.qmd"), "creatinine_units"),
+    read_decision_args(fixture_doc("clinical.qmd"), "creatinine_units"),
     list(divisor = 88.4)
   )
   expect_identical(
-    decision_args(fixture_doc("clinical.qmd"), "one_row_per_patient"),
+    read_decision_args(fixture_doc("clinical.qmd"), "one_row_per_patient"),
     list()
   )
   expect_identical(
-    decision_args(fixture_doc("clinical.qmd"), "clinical_expected_counts"),
+    read_decision_args(fixture_doc("clinical.qmd"), "clinical_expected_counts"),
     list(n_patients = 1200L, n_rows = 4512L)
   )
   expect_identical(
-    decision_args(fixture_doc("sap.qmd"), "primary_model"),
+    read_decision_args(fixture_doc("sap.qmd"), "primary_model"),
     list(
       model = list(formula = "y ~ a + x1", family = "binomial"),
       learners = c("SL.glm", "SL.mean"),
@@ -125,17 +125,17 @@ test_that("the static read equals the value the rendered chunk assigns", {
     env <- new.env()
     eval(parse(text = chunk$body), env)
     expect_identical(
-      decision_args(fixture_doc("clinical.qmd"), key),
+      read_decision_args(fixture_doc("clinical.qmd"), key),
       get(ls(env), env),
       info = key
     )
   }
 })
 
-test_that("decision_args() refuses a chunk that is not decided", {
+test_that("read_decision_args() refuses a chunk that is not decided", {
   skip_if_not_installed("yaml")
   err <- expect_error(
-    decision_args(fixture_doc("clinical.qmd"), "exclude_dialysis"),
+    read_decision_args(fixture_doc("clinical.qmd"), "exclude_dialysis"),
     class = "dctools_decision_not_decided_error"
   )
   expect_s3_class(err, "dctools_decision_error")
@@ -146,12 +146,12 @@ test_that("decision_args() refuses a chunk that is not decided", {
   )
   expect_false(grepl("-30", conditionMessage(err), fixed = TRUE))
   expect_error(
-    decision_args(fixture_doc("sap.qmd"), "secondary_model"),
+    read_decision_args(fixture_doc("sap.qmd"), "secondary_model"),
     "status is open",
     class = "dctools_decision_not_decided_error"
   )
   expect_error(
-    decision_args(fixture_doc("sap.qmd"), "data_agreement_amendment"),
+    read_decision_args(fixture_doc("sap.qmd"), "data_agreement_amendment"),
     "open item, not settings",
     class = "dctools_decision_options_error"
   )
@@ -247,7 +247,7 @@ test_that("each broken rule is its own classed error that names no value", {
   )
   for (case in bad) {
     doc <- chunk_doc(case[[1]], case[[2]])
-    err <- expect_error(decision_args(doc, "k"), class = case[[3]])
+    err <- expect_error(read_decision_args(doc, "k"), class = case[[3]])
     msg <- conditionMessage(err)
     expect_match(msg, case[[4]], fixed = TRUE, info = case[[2]])
     expect_match(msg, "decision k (line 3)", fixed = TRUE, info = case[[2]])
@@ -263,7 +263,7 @@ test_that("the statuses are open, proposed and decided; draft is not one", {
     "k_args <- list(cut = 60)"
   )
   expect_error(
-    decision_args(doc, "k"),
+    read_decision_args(doc, "k"),
     "status must be one of open, proposed, decided",
     class = "dctools_decision_options_error"
   )
@@ -279,24 +279,24 @@ test_that("the statuses are open, proposed and decided; draft is not one", {
   )
 })
 
-test_that("decision_args() needs exactly one decision chunk with the key", {
+test_that("read_decision_args() needs exactly one decision chunk with the key", {
   skip_if_not_installed("yaml")
   expect_error(
-    decision_args(fixture_doc("clinical.qmd"), "nope"),
+    read_decision_args(fixture_doc("clinical.qmd"), "nope"),
     "no chunk has this label",
     class = "dctools_decision_not_found_error"
   )
   expect_error(
-    decision_args(fixture_doc("clinical.qmd"), "verbatim_example"),
+    read_decision_args(fixture_doc("clinical.qmd"), "verbatim_example"),
     class = "dctools_decision_not_found_error"
   )
   expect_error(
-    decision_args(fixture_doc("clinical.qmd"), "setup"),
+    read_decision_args(fixture_doc("clinical.qmd"), "setup"),
     "not a decision chunk",
     class = "dctools_decision_options_error"
   )
   expect_error(
-    decision_args("no/such.qmd", "k"),
+    read_decision_args("no/such.qmd", "k"),
     "no/such.qmd: decision document does not exist",
     class = "dctools_decision_document_error"
   )
@@ -304,7 +304,7 @@ test_that("decision_args() needs exactly one decision chunk with the key", {
   one <- c("```{r}", paste0("#| ", decided), "k_args <- list(a = 1)", "```")
   writeLines(c(one, "", one), doc)
   expect_error(
-    decision_args(doc, "k"),
+    read_decision_args(doc, "k"),
     "2 chunks have this label (lines 1, 11)",
     fixed = TRUE,
     class = "dctools_decision_duplicate_error"
@@ -323,7 +323,7 @@ test_that("a chunk labelled in its header is found", {
     ),
     doc
   )
-  expect_identical(decision_args(doc, "k"), list(a = 1))
+  expect_identical(read_decision_args(doc, "k"), list(a = 1))
 })
 
 # Document sets -----------------------------------------------------------------------
@@ -340,7 +340,7 @@ test_that("a label used twice across documents is an error", {
     class = "dctools_decision_duplicate_error"
   )
   expect_error(
-    decision_summary(c("a.qmd", "b.qmd"), repo = dir),
+    summarize_decisions(c("a.qmd", "b.qmd"), repo = dir),
     class = "dctools_decision_duplicate_error"
   )
 })
@@ -368,11 +368,14 @@ test_that("declared documents come from contracts/requirements.yml", {
   )
 })
 
-# decision_summary() ------------------------------------------------------------------
+# summarize_decisions() ------------------------------------------------------------------
 
-test_that("decision_summary() lists every decision and check chunk", {
+test_that("summarize_decisions() lists every decision and check chunk", {
   skip_if_not_installed("yaml")
-  s <- decision_summary(c(fixture_doc("clinical.qmd"), fixture_doc("sap.qmd")))
+  s <- summarize_decisions(c(
+    fixture_doc("clinical.qmd"),
+    fixture_doc("sap.qmd")
+  ))
   expect_identical(
     s$key,
     c(
@@ -405,7 +408,7 @@ test_that("decision_summary() lists every decision and check chunk", {
   expect_identical(s$anchor[6], "primary-model")
 })
 
-test_that("decision_summary() anchors: explicit ids, derived ids, none", {
+test_that("summarize_decisions() anchors: explicit ids, derived ids, none", {
   skip_if_not_installed("yaml")
   doc <- withr::local_tempfile(fileext = ".qmd")
   chunk <- function(label) {
@@ -430,7 +433,7 @@ test_that("decision_summary() anchors: explicit ids, derived ids, none", {
     ),
     doc
   )
-  s <- decision_summary(doc)
+  s <- summarize_decisions(doc)
   expect_identical(
     s$section,
     c(NA, "6. Creatinine units", "2. Raw inputs & files")
@@ -549,7 +552,7 @@ test_that("an unreadable open item is reported, not dropped", {
   )
 })
 
-# decision_links() ---------------------------------------------------------------------
+# derive_decision_links() ---------------------------------------------------------------------
 
 links_fixture <- function(env = parent.frame()) {
   proj <- withr::local_tempdir(.local_envir = env)
@@ -575,11 +578,11 @@ links_fixture <- function(env = parent.frame()) {
       "list(",
       "  tar_target(clinical_workbook, \"workbooks/clinical.qmd\", format = \"file\"),",
       "  tar_target(sap, \"docs/sap/sap.qmd\", format = \"file\"),",
-      "  tar_target(creatinine_units_args, dctools::decision_args(clinical_workbook, \"creatinine_units\")),",
+      "  tar_target(creatinine_units_args, dctools::read_decision_args(clinical_workbook, \"creatinine_units\")),",
       "  tar_target(one_row_per_patient_args, decision_args(document = clinical_workbook, key = \"one_row_per_patient\")),",
-      "  tar_target(clinical_expected_counts, dctools::decision_args(clinical_workbook, \"clinical_expected_counts\")),",
-      "  tar_target(primary_model_args, dctools::decision_args(\"docs/sap/sap.qmd\", \"primary_model\")),",
-      "  tar_target(wrong_doc_args, dctools::decision_args(sap, \"creatinine_units\")),",
+      "  tar_target(clinical_expected_counts, dctools::read_decision_args(clinical_workbook, \"clinical_expected_counts\")),",
+      "  tar_target(primary_model_args, dctools::read_decision_args(\"docs/sap/sap.qmd\", \"primary_model\")),",
+      "  tar_target(wrong_doc_args, dctools::read_decision_args(sap, \"creatinine_units\")),",
       "  tar_target(raw_clinical, 1),",
       "  tar_target(clinical_clean, prep_clinical(raw_clinical, creatinine_units = creatinine_units_args,",
       "    one_row_per_patient = one_row_per_patient_args, expected_counts = clinical_expected_counts)),",
@@ -593,13 +596,13 @@ links_fixture <- function(env = parent.frame()) {
   proj
 }
 
-test_that("decision_links() derives args and applies links from the commands", {
+test_that("derive_decision_links() derives args and applies links from the commands", {
   skip_on_cran()
   skip_if_not_installed("targets")
   skip_if_not_installed("callr")
   skip_if_not_installed("yaml")
   proj <- links_fixture()
-  links <- decision_links(script = "_targets.R", repo = proj)
+  links <- derive_decision_links(script = "_targets.R", repo = proj)
   got <- paste(
     links$decision_id,
     links$decision_status,
@@ -633,7 +636,7 @@ test_that("decision_links() derives args and applies links from the commands", {
 test_that("a decision chunk whose options are not valid YAML is an error naming its line", {
   skip_if_not_installed("yaml")
   doc <- chunk_doc(c(decided, "authority: [a"), "k_args <- list(cut = 60)")
-  for (f in list(decision_summary, read_open_items)) {
+  for (f in list(summarize_decisions, read_open_items)) {
     err <- expect_error(f(doc), class = "dctools_decision_options_error")
     expect_match(
       conditionMessage(err),
@@ -679,7 +682,11 @@ test_that("a kind: counts chunk is an error wherever the documents are read", {
     ),
     "k <- list(n = 120)"
   )
-  for (read in list(read_open_items, decision_summary, .decision_chunk_index)) {
+  for (read in list(
+    read_open_items,
+    summarize_decisions,
+    .decision_chunk_index
+  )) {
     err <- expect_error(read(doc), class = "dctools_decision_options_error")
     expect_match(
       conditionMessage(err),
@@ -687,7 +694,7 @@ test_that("a kind: counts chunk is an error wherever the documents are read", {
     )
   }
   err <- expect_error(
-    decision_args(doc, "k"),
+    read_decision_args(doc, "k"),
     class = "dctools_decision_options_error"
   )
   expect_match(conditionMessage(err), "kind: counts is retired", fixed = TRUE)
