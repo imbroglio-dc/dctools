@@ -96,7 +96,7 @@
 #'     rationale: "One line on why this is acceptable."
 #' ```
 #' ````
-#' [release_approval_template()] writes it for the release PR.
+#' [draft_release_approval()] writes it for the release PR.
 #'
 #' @param release_id The release ID.
 #' @param head_sha E, the release PR's head commit.
@@ -465,7 +465,7 @@ verify_release_pr <- function(
   )
 }
 
-#' Write the approval template for a release PR
+#' Draft the approval comment for a release PR
 #'
 #' The comment CI posts on the release PR (architecture section 12.3, step
 #' 3): the release ID, the manifest's SHA-256 and an `accept:` list. Each
@@ -476,9 +476,11 @@ verify_release_pr <- function(
 #' @param release_id The release ID.
 #' @param repo The repository (its working tree is the release PR's head).
 #' @return The comment's lines.
+#' @section Old name:
+#' `release_approval_template()` is the old name. It still works.
 #' @export
-release_approval_template <- function(release_id, repo = ".") {
-  .require_pkgs(c("jsonlite", "digest"), "release_approval_template")
+draft_release_approval <- function(release_id, repo = ".") {
+  .require_pkgs(c("jsonlite", "digest"), "draft_release_approval")
   bundle <- file.path(repo, .bundle_path(release_id))
   digest <- .sha256_file(file.path(bundle, "manifest.json"))
   if (is.na(digest)) {
@@ -525,6 +527,10 @@ release_approval_template <- function(release_id, repo = ".") {
     "```"
   )
 }
+
+#' @rdname draft_release_approval
+#' @export
+release_approval_template <- draft_release_approval
 
 #' Archive a release approval, and check the archive
 #'

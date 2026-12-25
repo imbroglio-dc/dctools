@@ -31,7 +31,7 @@ ignored by the clean-tree check.}
 \item{reportable}{Names of targets whose values are dctools reports to
 index.}
 
-\item{links}{Links to add to those \code{\link[=decision_links]{decision_links()}} derives from
+\item{links}{Links to add to those \code{\link[=derive_decision_links]{derive_decision_links()}} derives from
 \code{documents} and the targets' commands: \code{NULL}, or a data frame with
 character columns \code{decision_id}, \code{decision_status}, \code{target} and \code{role},
 one row per decision-target pair (a decision with no target has a row

@@ -36,8 +36,10 @@ theme_dc <- function(base_size = 12, base_family = "") {
 #'   is supplied).
 #' @param add_p Logical; add a group comparison p-value (default `FALSE`).
 #' @return A `gtsummary` table object.
+#' @section Old name:
+#' `tbl1()` is the old name. It still works.
 #' @export
-tbl1 <- function(
+create_table1 <- function(
   data,
   by = NULL,
   include = NULL,
@@ -45,7 +47,7 @@ tbl1 <- function(
   add_p = FALSE
 ) {
   if (!requireNamespace("gtsummary", quietly = TRUE)) {
-    cli::cli_abort("{.fn tbl1} requires the {.pkg gtsummary} package.")
+    cli::cli_abort("{.fn create_table1} requires the {.pkg gtsummary} package.")
   }
   args <- list(
     data = data,
@@ -69,3 +71,7 @@ tbl1 <- function(
   }
   tbl
 }
+
+#' @rdname create_table1
+#' @export
+tbl1 <- create_table1

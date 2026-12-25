@@ -84,5 +84,5 @@ check_parity(
 )
 }
 \seealso{
-\code{\link[=apply_rule]{apply_rule()}}, \code{\link[=decision_args]{decision_args()}}, \code{\link[=read_workbook_result]{read_workbook_result()}}.
+\code{\link[=apply_rule]{apply_rule()}}, \code{\link[=read_decision_args]{read_decision_args()}}, \code{\link[=read_workbook_result]{read_workbook_result()}}.
 }

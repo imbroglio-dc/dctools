@@ -102,10 +102,12 @@ flag_out_of_range <- function(x, lo = -Inf, hi = Inf, label = NULL) {
 #' @examples
 #' left <- data.frame(id = 1:3, x = c("a", "b", "c"))
 #' right <- data.frame(id = 1:2, y = c(10, 20))
-#' j <- join_audit(left, right, by = "id")
+#' j <- audit_join(left, right, by = "id")
 #' attr(j, "join_audit")
+#' @section Old name:
+#' `join_audit()` is the old name. It still works.
 #' @export
-join_audit <- function(
+audit_join <- function(
   left,
   right,
   by,
@@ -165,17 +167,21 @@ join_audit <- function(
   joined
 }
 
+#' @rdname audit_join
+#' @export
+join_audit <- audit_join
+
 .report_join <- function(a) {
   pct <- if (is.na(a$match_rate)) NA else round(100 * a$match_rate, 1)
   fanout <- a$type %in% c("left", "inner") && a$joined_n > a$left_n
   if (isTRUE(fanout)) {
     cli::cli_warn(c(
-      "join_audit ({a$type}): row count grew {a$left_n} -> {a$joined_n} (duplicate keys on the right?).",
+      "audit_join ({a$type}): row count grew {a$left_n} -> {a$joined_n} (duplicate keys on the right?).",
       "i" = "{pct}% of left keys matched; {a$unmatched_right} right unmatched."
     ))
   } else {
     cli::cli_alert_info(
-      "join_audit ({a$type}): {a$joined_n} rows; {pct}% left match ({a$matched_left}/{a$left_n}); {a$unmatched_left} left / {a$unmatched_right} right unmatched."
+      "audit_join ({a$type}): {a$joined_n} rows; {pct}% left match ({a$matched_left}/{a$left_n}); {a$unmatched_left} left / {a$unmatched_right} right unmatched."
     )
   }
   invisible(a)

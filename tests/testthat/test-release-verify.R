@@ -440,7 +440,7 @@ test_that("the template's block, once filled in, verifies", {
       blocker("deliverable:missing", nonwaivable = TRUE)
     )
   )
-  lines <- release_approval_template(rid, repo = fx$proj)
+  lines <- draft_release_approval(rid, repo = fx$proj)
   expect_true(paste0("manifest: ", fx$digest) %in% lines)
   expect_true("#  - id: item:lab_unit_field" %in% lines)
   expect_false(any(grepl("^#  - id: deliverable:missing", lines)))

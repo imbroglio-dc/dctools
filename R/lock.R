@@ -266,7 +266,7 @@
   )
 }
 
-# A decision_args() call, resolved with the documents' own parser: each
+# A read_decision_args() call, resolved with the documents' own parser: each
 # setting as `document`, with the chunk's metadata in `decision`; or one
 # `unresolved` argument with the reason the chunk cannot be read.
 .lock_document <- function(da, ctx) {
@@ -712,7 +712,7 @@
 }
 
 # Args targets: target name -> decision key, for targets whose command is
-# decision_args() on a chunk of the document it names.
+# read_decision_args() on a chunk of the document it names.
 .args_targets <- function(index, commands) {
   out <- list()
   for (target in names(commands)) {
@@ -777,7 +777,7 @@
   if (is.null(config)) {
     return(NULL)
   }
-  .require_pkgs("yaml", "computation_lock")
+  .require_pkgs("yaml", "build_computation_lock")
   yaml::read_yaml(file.path(repo, config))
 }
 
@@ -792,11 +792,11 @@
 #'   number, `c()` of these, or `list()` of literals, nested; the value is
 #'   recorded.
 #' * `document`: a setting of a decision chunk, read by the lock itself from
-#'   a target whose command is `decision_args(<document>, "<key>")`, with
-#'   the same parser as [decision_args()]. Each setting's value, document,
+#'   a target whose command is `read_decision_args(<document>, "<key>")`, with
+#'   the same parser as [read_decision_args()]. Each setting's value, document,
 #'   chunk and line are recorded, and the chunk's `status`, `decided-by`,
 #'   `decided-on`, `authority` and `rule` go in the entry's `decision`. A
-#'   chunk that `decision_args()` would refuse, or one in an undeclared
+#'   chunk that `read_decision_args()` would refuse, or one in an undeclared
 #'   document, is `unresolved` with the reason.
 #' * `reference`: a bare symbol naming a target, with `resolved_by` (the
 #'   decision) when the target is an args target.
@@ -882,7 +882,7 @@
 #'
 #' `check_computation_lock()` rebuilds the lock and compares it byte for byte
 #' with the committed file; CI runs it so a hand-edited or stale lock fails.
-#' `lock_review_table()` renders the review table that the owner reads at
+#' `format_lock_review()` renders the review table that the owner reads at
 #' `plan-v*`: one Markdown table per decision document (and one for entries
 #' from no document), rows ordered by decision, with each setting's value and
 #' location (the chunk's line for a document setting), the chunk's status,
@@ -894,7 +894,7 @@
 #' coverage; static extraction is not proof of runtime behavior.
 #'
 #' @param links Links to add to those derived from the decision documents
-#'   and the targets' commands (as [decision_links()] gives them): `NULL`, or
+#'   and the targets' commands (as [derive_decision_links()] gives them): `NULL`, or
 #'   a data frame with character columns `decision_id`, `decision_status`,
 #'   `target` and `role`, as for [write_run_ledger()]. Given links never
 #'   remove or override a derived one: a given row for a pair the derivation
@@ -910,14 +910,14 @@
 #' @param path Where the lock lives, relative to `repo`.
 #' @param ref For `read_computation_lock()`, a git ref to read the lock at,
 #'   or `NULL` for the working tree.
-#' @param lock,baseline Locks as returned by `computation_lock()` or
+#' @param lock,baseline Locks as returned by `build_computation_lock()` or
 #'   `read_computation_lock()`.
-#' @param requirements For `lock_review_table()`, the requirements file
+#' @param requirements For `format_lock_review()`, the requirements file
 #'   (relative to `repo`) shown after the tables, or `NULL` for none.
-#' @return `computation_lock()` and `read_computation_lock()` return the lock
+#' @return `build_computation_lock()` and `read_computation_lock()` return the lock
 #'   as a list; `write_computation_lock()` returns the path invisibly;
 #'   `check_computation_lock()` returns `TRUE` invisibly or fails with class
-#'   `dctools_lock_mismatch`; `lock_review_table()` returns Markdown lines.
+#'   `dctools_lock_mismatch`; `format_lock_review()` returns Markdown lines.
 #' @examples
 #' \dontrun{
 #' # Links derived from the decision documents declared in
@@ -926,31 +926,34 @@
 #' check_computation_lock()
 #' # Adding a link the derivation cannot see:
 #' links <- rbind(
-#'   decision_links(),
+#'   derive_decision_links(),
 #'   data.frame(
 #'     decision_id = "cohort_inclusion", decision_status = "decided",
 #'     target = "cohort", role = "args"
 #'   )
 #' )
 #' write_computation_lock(links)
-#' writeLines(lock_review_table(
+#' writeLines(format_lock_review(
 #'   read_computation_lock(),
 #'   baseline = read_computation_lock(ref = "plan-v1")
 #' ))
 #' }
-#' @name computation_lock
+#' @section Old names:
+#' `computation_lock()` and `lock_review_table()` are the old names of
+#' `build_computation_lock()` and `format_lock_review()`. They still work.
+#' @name build_computation_lock
 NULL
 
-#' @rdname computation_lock
+#' @rdname build_computation_lock
 #' @export
-computation_lock <- function(
+build_computation_lock <- function(
   links = NULL,
   config = NULL,
   documents = NULL,
   script = targets::tar_config_get("script"),
   repo = "."
 ) {
-  .require_pkgs(c("targets", "jsonlite", "digest"), "computation_lock")
+  .require_pkgs(c("targets", "jsonlite", "digest"), "build_computation_lock")
   config_data <- .read_lock_config(config, repo)
   if (is.null(documents)) {
     documents <- .lock_documents(repo)
@@ -1054,6 +1057,10 @@ computation_lock <- function(
     entries = entries[order(key, method = "radix")]
   )
 }
+
+#' @rdname build_computation_lock
+#' @export
+computation_lock <- build_computation_lock
 
 # The declared decision documents, or none when the project declares none.
 .lock_documents <- function(repo) {
@@ -1255,7 +1262,7 @@ computation_lock <- function(
   )
 }
 
-#' @rdname computation_lock
+#' @rdname build_computation_lock
 #' @export
 write_computation_lock <- function(
   links = NULL,
@@ -1265,7 +1272,7 @@ write_computation_lock <- function(
   script = targets::tar_config_get("script"),
   repo = "."
 ) {
-  lock <- computation_lock(
+  lock <- build_computation_lock(
     links,
     config = config,
     documents = documents,
@@ -1278,7 +1285,7 @@ write_computation_lock <- function(
   invisible(out)
 }
 
-#' @rdname computation_lock
+#' @rdname build_computation_lock
 #' @export
 read_computation_lock <- function(
   path = "contracts/computation.lock",
@@ -1294,7 +1301,7 @@ read_computation_lock <- function(
   jsonlite::fromJSON(text, simplifyVector = FALSE)
 }
 
-#' @rdname computation_lock
+#' @rdname build_computation_lock
 #' @export
 check_computation_lock <- function(
   links = NULL,
@@ -1304,7 +1311,7 @@ check_computation_lock <- function(
   script = targets::tar_config_get("script"),
   repo = "."
 ) {
-  lock <- computation_lock(
+  lock <- build_computation_lock(
     links,
     config = config,
     documents = documents,
@@ -1586,9 +1593,9 @@ check_computation_lock <- function(
   )
 }
 
-#' @rdname computation_lock
+#' @rdname build_computation_lock
 #' @export
-lock_review_table <- function(
+format_lock_review <- function(
   lock,
   baseline = NULL,
   requirements = "contracts/requirements.yml",
@@ -1623,3 +1630,7 @@ lock_review_table <- function(
   }
   out
 }
+
+#' @rdname build_computation_lock
+#' @export
+lock_review_table <- format_lock_review
