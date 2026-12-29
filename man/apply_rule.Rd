@@ -11,7 +11,7 @@ apply_rule(fn, data, args)
 
 \item{data}{The data, passed as \code{fn}'s first argument.}
 
-\item{args}{The settings, typically from \code{\link[=decision_args]{decision_args()}}.}
+\item{args}{The settings, typically from \code{\link[=read_decision_args]{read_decision_args()}}.}
 }
 \value{
 The value of \code{fn}.
@@ -48,5 +48,5 @@ creatinine_units <- function(d, divisor) {
 apply_rule(creatinine_units, data.frame(creat = 88.4), list(divisor = 88.4))
 }
 \seealso{
-\code{\link[=decision_args]{decision_args()}}.
+\code{\link[=read_decision_args]{read_decision_args()}}.
 }

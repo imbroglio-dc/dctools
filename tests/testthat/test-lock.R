@@ -285,7 +285,7 @@ entry_of <- function(lock, id) {
 test_that("the lock records each linked target's call, arguments and location", {
   skip_lock_fixture()
   proj <- lock_fixture()
-  lock <- computation_lock(
+  lock <- build_computation_lock(
     lock_links(),
     config = "config/analysis.yml",
     script = "_targets.R",
@@ -537,13 +537,13 @@ test_that("the review table shows a changed argument against the approved baseli
 
   writeLines(lock_targets_script(min_age = 21), file.path(proj, "_targets.R"))
   links <- lock_links()[lock_links()$decision_id != "model_form", ]
-  now <- computation_lock(
+  now <- build_computation_lock(
     links,
     config = "config/analysis.yml",
     script = "_targets.R",
     repo = proj
   )
-  table <- lock_review_table(now, baseline = baseline)
+  table <- format_lock_review(now, baseline = baseline)
   expect_identical(table[1], "# Computation lock review")
   expect_identical(
     table[3:5],
@@ -578,7 +578,7 @@ test_that("the review table shows a changed argument against the approved baseli
   )
 
   # Without a baseline the change column is empty.
-  expect_false(any(grepl("changed|added|removed", lock_review_table(now))))
+  expect_false(any(grepl("changed|added|removed", format_lock_review(now))))
 })
 
 test_that("the review table lists a no-target decision whose role is NA", {
@@ -586,7 +586,7 @@ test_that("the review table lists a no-target decision whose role is NA", {
   proj <- lock_fixture()
   links <- lock_links()
   links$role[links$decision_id == "unwired_decision"] <- NA_character_
-  lock <- computation_lock(
+  lock <- build_computation_lock(
     links,
     config = "config/analysis.yml",
     script = "_targets.R",
@@ -595,6 +595,6 @@ test_that("the review table lists a no-target decision whose role is NA", {
   # The NA role becomes a JSON null; the review table reads the lock through JSON.
   expect_true(
     "| unwired_decision | - | unknown | - |  | no_target |  |" %in%
-      lock_review_table(lock)
+      format_lock_review(lock)
   )
 })

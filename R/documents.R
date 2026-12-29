@@ -287,7 +287,7 @@
   if (is.null(kind)) "decision" else kind
 }
 
-# The rules a decision chunk breaks for `decision_args()` (empty when it can be
+# The rules a decision chunk breaks for `read_decision_args()` (empty when it can be
 # read): options, then status, then body. Returns list(class =, problem =).
 .decision_problems <- function(chunk) {
   if (!is.null(chunk$option_error)) {
@@ -515,7 +515,7 @@
 #' ```
 #' ````
 #'
-#' `decision_args()` requires exactly one chunk labelled `key` in the
+#' `read_decision_args()` requires exactly one chunk labelled `key` in the
 #' document, of `kind` `decision` (the default) or `check`; `status: decided` with `decided-by`, `decided-on`
 #' (`YYYY-MM-DD`) and `authority`; and a body that is exactly one assignment
 #' of a literal list. Literal means a number, string, logical, `NULL`, `NA`,
@@ -533,7 +533,7 @@
 #'   `dctools_decision_options_error`, `dctools_decision_not_decided_error`
 #'   or `dctools_decision_body_error`. The message names the document, the
 #'   key and the rule broken, never a setting's value.
-#' @seealso [decision_links()], [decision_summary()], [read_open_items()],
+#' @seealso [derive_decision_links()], [summarize_decisions()], [read_open_items()],
 #'   [apply_rule()].
 #' @examples
 #' doc <- tempfile(fileext = ".qmd")
@@ -548,10 +548,12 @@
 #'   "creatinine_units_args <- list(divisor = 88.4)",
 #'   "```"
 #' ), doc)
-#' decision_args(doc, "creatinine_units")
+#' read_decision_args(doc, "creatinine_units")
+#' @section Old name:
+#' `decision_args()` is the old name. It still works.
 #' @export
-decision_args <- function(document, key) {
-  .require_pkgs("yaml", "decision_args")
+read_decision_args <- function(document, key) {
+  .require_pkgs("yaml", "read_decision_args")
   if (
     !is.character(document) || length(document) != 1L || !file.exists(document)
   ) {
@@ -618,16 +620,22 @@ decision_args <- function(document, key) {
   .chunk_body_value(chunk)$value
 }
 
+#' @rdname read_decision_args
+#' @export
+decision_args <- read_decision_args
+
 # Derived links ---------------------------------------------------------------------
 
 # list(document = <expr>, key = <expr>) when `expr` is a call to
-# decision_args() or dctools::decision_args(), else NULL.
+# read_decision_args(), with or without dctools::, or its old name
+# decision_args(), else NULL.
+.decision_args_names <- c("read_decision_args", "decision_args")
 .decision_args_call <- function(expr) {
   if (!is.call(expr)) {
     return(NULL)
   }
   fn <- .lock_call_name(expr)
-  if (!isTRUE(fn %in% c("decision_args", "dctools::decision_args"))) {
+  if (!isTRUE(sub("^dctools::", "", fn) %in% .decision_args_names)) {
     return(NULL)
   }
   call <- tryCatch(
@@ -640,7 +648,7 @@ decision_args <- function(document, key) {
   list(document = call$document, key = call$key)
 }
 
-# The path a decision_args() document argument names: a string, or a target
+# The path a read_decision_args() document argument names: a string, or a target
 # whose command is a single string (a file target).
 .resolve_document_arg <- function(expr, commands) {
   if (is.character(expr) && length(expr) == 1L) {
@@ -671,7 +679,7 @@ decision_args <- function(document, key) {
 }
 
 # The derived links from chunks and manifest commands: a target whose command
-# is decision_args(<document>, "<key>") is the args target of that key (role
+# is read_decision_args(<document>, "<key>") is the args target of that key (role
 # "args"); a target whose top-level call passes an args target as an
 # argument applies it (role "applies"). A decided decision or check
 # chunk with no args target has a row with target NA (a chunk not yet decided
@@ -803,8 +811,8 @@ decision_args <- function(document, key) {
 #' Derive the decision-to-target links from the decision documents
 #'
 #' The links the computation lock and the run ledger record, derived instead
-#' of hand-written. A target whose command is `decision_args(<document>,
-#' "<key>")` (or `dctools::decision_args(...)`), where `<document>` is a path
+#' of hand-written. A target whose command is `read_decision_args(<document>,
+#' "<key>")` (or `dctools::read_decision_args(...)`), where `<document>` is a path
 #' or a file target holding one, is that decision's args target (role
 #' `"args"`). A target whose top-level call passes an args target as an
 #' argument, by position or by name, applies it (role `"applies"`). A
@@ -821,22 +829,24 @@ decision_args <- function(document, key) {
 #' @return A data frame with character columns `decision_id`,
 #'   `decision_status` (the chunk's `status`), `target` and `role`, sorted
 #'   by decision, target and role, as [write_run_ledger()] and
-#'   [computation_lock()] take. A label used by two decision chunks, within
+#'   [build_computation_lock()] take. A label used by two decision chunks, within
 #'   or across documents, is an error of class
 #'   `dctools_decision_duplicate_error`; a decision chunk whose `#|` options
 #'   are not valid YAML is an error of class `dctools_decision_options_error`
 #'   naming its document and line.
 #' @examples
 #' \dontrun{
-#' decision_links()
+#' derive_decision_links()
 #' }
+#' @section Old name:
+#' `decision_links()` is the old name. It still works.
 #' @export
-decision_links <- function(
+derive_decision_links <- function(
   documents = NULL,
   script = targets::tar_config_get("script"),
   repo = "."
 ) {
-  .require_pkgs(c("targets", "yaml"), "decision_links")
+  .require_pkgs(c("targets", "yaml"), "derive_decision_links")
   if (is.null(documents)) {
     documents <- .declared_documents(repo)
   }
@@ -845,6 +855,10 @@ decision_links <- function(
   manifest <- tryCatch(.read_manifest(script), finally = setwd(old_wd))
   .derive_links(index, stats::setNames(manifest$command, manifest$name))
 }
+
+#' @rdname derive_decision_links
+#' @export
+decision_links <- derive_decision_links
 
 # Summary and open items ------------------------------------------------------------
 
@@ -882,7 +896,7 @@ decision_links <- function(
 #' @return A data frame with character columns `document`, `key`, `kind`,
 #'   `status`, `decided_by`, `decided_on`, `authority`, `rule`, `settings`
 #'   (the settings as written, or the reason the chunk cannot be read) and
-#'   `problem` (`NA` when `decision_args()` would accept the chunk), and
+#'   `problem` (`NA` when `read_decision_args()` would accept the chunk), and
 #'   integer `line`, plus `section` (the text of the nearest heading above the
 #'   chunk) and `anchor` (that heading's `{#id}`, or else the identifier
 #'   Pandoc derives from its text; `NA` with no heading above), so a summary
@@ -899,9 +913,11 @@ decision_links <- function(
 #'   "creatinine_units_args <- list(divisor = 88.4)",
 #'   "```"
 #' ), doc)
-#' decision_summary(doc)
+#' summarize_decisions(doc)
+#' @section Old name:
+#' `decision_summary()` is the old name. It still works.
 #' @export
-decision_summary <- function(documents, repo = ".") {
+summarize_decisions <- function(documents, repo = ".") {
   index <- .decision_chunk_index(documents, repo)
   rows <- lapply(index, function(chunk) {
     if (
@@ -956,6 +972,10 @@ decision_summary <- function(documents, repo = ".") {
   rownames(out) <- NULL
   out
 }
+
+#' @rdname summarize_decisions
+#' @export
+decision_summary <- summarize_decisions
 
 .open_item_fields <- c("question", "owner", "disposition")
 

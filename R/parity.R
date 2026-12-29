@@ -128,7 +128,7 @@
 #'   `code` is `"parity_mismatch"` or `"parity_input"` and `counts` holds the
 #'   unmasked integer counts, which [run_targets_safe()] prints masked by its
 #'   `mask_below`, so a parity target fails with a readable, safe status.
-#' @seealso [apply_rule()], [decision_args()], [read_workbook_result()].
+#' @seealso [apply_rule()], [read_decision_args()], [read_workbook_result()].
 #' @examples
 #' creatinine_units <- function(d, divisor) {
 #'   d$creat <- d$creat / divisor

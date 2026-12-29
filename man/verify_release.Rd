@@ -73,7 +73,7 @@ accept:
 ```
 }\if{html}{\out{</div>}}
 
-\code{\link[=release_approval_template]{release_approval_template()}} writes it for the release PR.
+\code{\link[=draft_release_approval]{draft_release_approval()}} writes it for the release PR.
 }
 \section{Functions}{
 \itemize{

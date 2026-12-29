@@ -1,3 +1,25 @@
+# dctools 0.3.5
+
+* **Exported functions are named for what they do.** The old names still work
+  and give no warning, so projects can change over when convenient. A target
+  that calls `decision_args()` is still recognised as its decision's args
+  target. Switching a target to the new name changes its command, so targets
+  reruns it and the computation lock records the new call.
+
+  | New name | Old name |
+  |---|---|
+  | `read_decision_args()` | `decision_args()` |
+  | `derive_decision_links()` | `decision_links()` |
+  | `summarize_decisions()` | `decision_summary()` |
+  | `compute_egfr_ckd_epi_2021()` | `ckd_epi_2021()` |
+  | `create_table1()` | `tbl1()` |
+  | `audit_join()` | `join_audit()` |
+  | `build_computation_lock()` | `computation_lock()` |
+  | `format_lock_review()` | `lock_review_table()` |
+  | `draft_release_approval()` | `release_approval_template()` |
+
+  `theme_dc()` keeps its name, because ggplot2 themes are called `theme_*()`.
+
 # dctools 0.3.4
 
 * **`create_project(type = "analysis")` writes a simpler layout.** `code/`

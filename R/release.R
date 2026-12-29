@@ -1243,7 +1243,7 @@ build_release_bundle <- function(
     NULL
   } else {
     tryCatch(
-      computation_lock(
+      build_computation_lock(
         lock$links,
         config = lock$config,
         documents = lock$documents,

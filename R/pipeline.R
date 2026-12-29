@@ -823,7 +823,7 @@ read_debug_status <- function(debug_dir, target_name) {
 #' @param ledger `NULL`, or a named list turning on the run ledger and audit
 #'   (see [write_run_ledger()] and [audit_run()]): `dir` (default
 #'   `"output/runs"`), `reportable`, `links` (default: derived by
-#'   [decision_links()]), `extra_inputs`, `documents` (default: the
+#'   [derive_decision_links()]), `extra_inputs`, `documents` (default: the
 #'   `decision_documents` declared in `contracts/requirements.yml`),
 #'   `records`, `input_dirs` and `env_packages`. The declared inputs, the
 #'   literal paths of file targets and the files under `input_dirs` are

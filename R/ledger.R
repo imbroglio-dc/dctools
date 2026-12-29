@@ -534,7 +534,7 @@
 #' @param run_id The run id (`YYYYMMDD-HHMMSS`).
 #' @param reportable Names of targets whose values are dctools reports to
 #'   index.
-#' @param links Links to add to those [decision_links()] derives from
+#' @param links Links to add to those [derive_decision_links()] derives from
 #'   `documents` and the targets' commands: `NULL`, or a data frame with
 #'   character columns `decision_id`, `decision_status`, `target` and `role`,
 #'   one row per decision-target pair (a decision with no target has a row
@@ -598,7 +598,7 @@ write_run_ledger <- function(
   # Given links add to the derived ones; they never remove or override one.
   links <- .merge_links(
     if (length(documents)) {
-      decision_links(documents, script = script, repo = ".")
+      derive_decision_links(documents, script = script, repo = ".")
     },
     links
   )

@@ -11,9 +11,11 @@
 #' @return Numeric vector of eGFR (mL/min/1.73 m^2).
 #' @references Inker LA, et al. NEJM 2021. \doi{10.1056/NEJMoa2102953}
 #' @examples
-#' ckd_epi_2021(scr = c(0.8, 1.4), age = c(60, 72), is_female = c(TRUE, FALSE))
+#' compute_egfr_ckd_epi_2021(scr = c(0.8, 1.4), age = c(60, 72), is_female = c(TRUE, FALSE))
+#' @section Old name:
+#' `ckd_epi_2021()` is the old name. It still works.
 #' @export
-ckd_epi_2021 <- function(scr, age, is_female) {
+compute_egfr_ckd_epi_2021 <- function(scr, age, is_female) {
   kappa <- dplyr::if_else(is_female, 0.7, 0.9)
   alpha <- dplyr::if_else(is_female, -0.241, -0.302)
   sex_factor <- dplyr::if_else(is_female, 1.012, 1.000)
@@ -29,3 +31,7 @@ ckd_epi_2021 <- function(scr, age, is_female) {
     NA_real_
   )
 }
+
+#' @rdname compute_egfr_ckd_epi_2021
+#' @export
+ckd_epi_2021 <- compute_egfr_ckd_epi_2021
